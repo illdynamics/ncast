@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'org.ncast'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "org.ncast"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+// Build the shared Ncast Rust core through cargo-ndk and place ABI-specific
+// libraries where the Android packaging step expects them.
+tasks.register('buildRustNative', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'cargo', 'ndk',
+        '-t', 'arm64-v8a',
+        '-t', 'armeabi-v7a',
+        '-t', 'x86_64',
+        '-o', 'app/src/main/jniLibs',
+        'build', '--release', '-p', '../crates/ncast-android'
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'buildRustNative'
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+}

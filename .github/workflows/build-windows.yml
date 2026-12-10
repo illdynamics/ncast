@@ -1,0 +1,36 @@
+name: Ncast Windows build
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-x86_64:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build application
+        run: cargo build --release --locked -p ncast-app
+      - name: Stage installer files
+        shell: pwsh
+        run: |
+          Copy-Item target/release/ncast-app.exe packaging/windows/ncast-app.exe
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y --no-progress
+      - name: Build installer
+        shell: cmd
+        working-directory: packaging/windows
+        run: |
+          call "C:\Program Files (x86)\NSIS\makensis.exe" ncast.nsi
+          move /Y ncast-*-windows-x86_64-setup.exe ..\..\dist\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-windows-x86_64-exe
+          path: dist/ncast-*-windows-x86_64-setup.exe
+          if-no-files-found: error

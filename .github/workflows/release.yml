@@ -1,0 +1,102 @@
+name: Ncast release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+permissions:
+  contents: write
+  actions: read
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: ncast-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate version and tag
+        run: |
+          V="$(cat VERSION)"
+          REF="${GITHUB_REF_NAME:-${{ github.event.inputs.tag }}}"
+          if [ "$V" != "$REF" ]; then
+            echo "VERSION file ($V) does not match release tag ($REF)" >&2
+            exit 1
+          fi
+          python3 tools/check_version.py
+
+  fedora:
+    needs: validate
+    uses: ./.github/workflows/build-fedora.yml
+
+  nuxel:
+    needs: validate
+    uses: ./.github/workflows/build-nuxel.yml
+
+  windows:
+    needs: validate
+    uses: ./.github/workflows/build-windows.yml
+
+  macos:
+    needs: validate
+    uses: ./.github/workflows/build-macos.yml
+
+  android:
+    needs: validate
+    uses: ./.github/workflows/build-android.yml
+
+  publish:
+    needs: [fedora, nuxel, windows, macos, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ncast-*
+          merge-multiple: true
+          path: dist
+      - name: Inspect downloaded artifacts
+        run: ls -l dist
+      - name: Verify artifacts and generate checksums + manifest
+        run: python3 tools/release_manifest.py "$(cat VERSION)" dist
+      - name: Generate SBOM
+        run: python3 tools/gen_sbom.py
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(cat VERSION)"
+          gh release create "$V" \
+            --title "Ncast $V" \
+            --notes "Ncast $V — cross-platform release. See docs/INSTALLATION.md and docs/RELEASE-ENGINEERING.md." \
+            dist/*.rpm dist/*.exe dist/*.dmg dist/*.apk \
+            dist/SHA256SUMS dist/release-manifest.json dist/sbom.json
+      - name: Verify published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(cat VERSION)"
+          gh release view "$V" --json assets,name --jq '.assets[] | .name + " " + (.size|tostring)'
+          for a in \
+            "ncast-${V#v}-fedora-x86_64.rpm" \
+            "ncast-${V#v}-fedora-aarch64.rpm" \
+            "ncast-${V#v}-nuxel-aarch64.rpm" \
+            "ncast-${V#v}-windows-x86_64-setup.exe" \
+            "ncast-${V#v}-macos-arm64.dmg" \
+            "ncast-${V#v}-macos-x86_64.dmg" \
+            "ncast-${V#v}-android.apk" \
+            "SHA256SUMS" "release-manifest.json" "sbom.json"; do
+            gh release view "$V" --json assets --jq '.assets[].name' | grep -qx "$a" || { echo "missing asset $a" >&2; exit 1; }
+          done
+          echo "All mandatory release assets are published."

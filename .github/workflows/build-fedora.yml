@@ -1,0 +1,50 @@
+name: Ncast Fedora RPM build
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fedora-x86_64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Fedora x86_64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel
+            packaging/fedora/build-rpm.sh x86_64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-fedora-x86_64-rpm
+          path: dist/ncast-*-fedora-x86_64.rpm
+          if-no-files-found: error
+
+  fedora-aarch64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Fedora aarch64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel
+            packaging/fedora/build-rpm.sh aarch64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-fedora-aarch64-rpm
+          path: dist/ncast-*-fedora-aarch64.rpm
+          if-no-files-found: error

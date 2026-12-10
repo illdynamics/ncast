@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Ncast</string>
+    <key>CFBundleDisplayName</key>
+    <string>Ncast</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.ncast.Ncast</string>
+    <key>CFBundleVersion</key>
+    <string>0.1.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleExecutable</key>
+    <string>ncast-app</string>
+    <key>CFBundleIconFile</key>
+    <string>Ncast.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Ncast captures your screen or a selected source only after you grant permission, to cast it to a device you have paired and trusted.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Ncast captures microphone audio only after you grant permission, to transmit it as part of a cast session you explicitly started.</string>
+</dict>
+</plist>

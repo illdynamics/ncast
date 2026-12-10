@@ -1,0 +1,38 @@
+name: Ncast macOS build
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Build application bundle and DMG
+        run: packaging/macos/build-dmg.sh arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-macos-arm64-dmg
+          path: dist/ncast-*-macos-arm64.dmg
+          if-no-files-found: error
+
+  macos-x86_64:
+    runs-on: macos-13
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - name: Build application bundle and DMG
+        run: packaging/macos/build-dmg.sh x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-macos-x86_64-dmg
+          path: dist/ncast-*-macos-x86_64.dmg
+          if-no-files-found: error

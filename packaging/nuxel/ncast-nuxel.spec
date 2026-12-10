@@ -1,0 +1,83 @@
+%global appname ncast
+Name:           ncast
+Version:        0.1.0
+Release:        1%{?dist}
+Summary:        Independent, local-first casting for ordinary IP networks (Nuxel)
+License:        Proprietary
+URL:            https://github.com/illdynamics/ncast
+Source0:        %{name}-%{version}.tar.gz
+
+BuildRequires:  cargo
+BuildRequires:  rust
+BuildRequires:  gcc-c++
+BuildRequires:  make
+BuildRequires:  libX11-devel
+BuildRequires:  libXcursor-devel
+BuildRequires:  libXrandr-devel
+BuildRequires:  libXinerama-devel
+BuildRequires:  libXi-devel
+BuildRequires:  libxkbcommon-devel
+BuildRequires:  wayland-devel
+BuildRequires:  mesa-libGL-devel
+BuildRequires:  mesa-libEGL-devel
+
+Requires:       libxkbcommon
+Requires:       mesa-libGL
+Requires:       mesa-libEGL
+Requires:       wayland-libs
+Requires:       libX11
+
+%description
+Ncast is an independent, local-first casting system that runs over ordinary
+IP networks (Ethernet, Wi-Fi, routed private networks and ZeroTier) without a
+mandatory proprietary casting ecosystem or Ncast cloud.
+
+This package is the dedicated Nuxel ARM64 build. It follows the Nuxel application
+launcher conventions and does not contain or require any Android userspace components.
+
+This package contains the Ncast desktop application plus the native daemon
+(ncastd), control client (ncastctl) and receiver self-test (ncast-recv). The
+shared protocol is ncast.control.v1. Screen and microphone capture are
+permission-gated and use the platform's native capture facilities; see the
+documentation for the capabilities currently enabled for this build.
+
+%prep
+%setup -q
+
+%build
+cargo build --release --locked -p ncast-app -p ncast-daemon -p ncast-cli -p ncast-recv
+
+%install
+install -d %{buildroot}%{_bindir}
+install -m 0755 target/release/ncast-app %{buildroot}%{_bindir}/ncast-app
+install -m 0755 target/release/ncastd %{buildroot}%{_bindir}/ncastd
+install -m 0755 target/release/ncastctl %{buildroot}%{_bindir}/ncastctl
+install -m 0755 target/release/ncast-recv %{buildroot}%{_bindir}/ncast-recv
+
+install -d %{buildroot}%{_datadir}/applications
+install -m 0644 packaging/fedora/ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
+install -d %{buildroot}%{_datadir}/metainfo
+install -m 0644 packaging/fedora/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
+
+install -d %{buildroot}%{_datadir}/icons/hicolor/512x512/apps
+install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/ncast.png
+install -d %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
+install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/ncast.png
+
+install -d %{buildroot}%{_datadir}/licenses/%{name}
+install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
+
+%files
+%license LICENSE
+%{_bindir}/ncast-app
+%{_bindir}/ncastd
+%{_bindir}/ncastctl
+%{_bindir}/ncast-recv
+%{_datadir}/applications/ncast.desktop
+%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
+%{_datadir}/icons/hicolor/512x512/apps/ncast.png
+%{_datadir}/icons/hicolor/256x256/apps/ncast.png
+
+%changelog
+* Wed Dec 10 2026 Ncast contributors <net.rvp@gmail.com> - 0.1.0-1
+- First cross-platform release.
