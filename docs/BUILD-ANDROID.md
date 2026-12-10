@@ -1,5 +1,7 @@
 # Building Ncast on Android
 
+Build instructions for the v0.2.1 development candidate. The filenames are expected outputs; successful packaging and runtime qualification must be verified separately.
+
 The Android app reuses the shared Rust core through a JNI `cdylib` (`crates/ncast-android`). The Kotlin layer owns presentation and lifecycle only; identity, fingerprinting and pairing are the same code as every other platform.
 
 ## Prerequisites
@@ -18,7 +20,7 @@ cd android
 
 The Gradle `buildRustNative` task invokes `cargo ndk` and places `libncast_android.so` under `app/src/main/jniLibs` for arm64-v8a, armeabi-v7a and x86_64.
 
-Artifact: `ncast-0.1.0-android.apk`.
+Artifact: `ncast-0.2.1-android.apk`.
 
 ## Signing and MediaProjection
 

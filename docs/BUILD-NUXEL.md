@@ -1,5 +1,7 @@
 # Building Ncast for Nuxel
 
+Build instructions for the v0.2.1 development candidate. The filenames are expected outputs; successful packaging and runtime qualification must be verified separately.
+
 Nuxel is a native mobile Linux distribution (postmarketOS-derived), not Android. The Nuxel package is a dedicated ARM64 RPM built from the same shared Rust core and binaries as the Fedora aarch64 package, using Nuxel's GTK/app launcher conventions (desktop entry, AppStream metadata, hicolor icons). It contains no Android userspace components.
 
 ## Prerequisites
@@ -12,7 +14,7 @@ An aarch64 Linux environment with the same dependencies as `docs/BUILD-LINUX.md`
 ./packaging/nuxel/build-nuxel-rpm.sh
 ```
 
-The artifact is `dist/ncast-0.1.0-nuxel-aarch64.rpm`.
+The artifact is `dist/ncast-0.2.1-nuxel-aarch64.rpm`.
 
 ## Nuxel device constraints
 

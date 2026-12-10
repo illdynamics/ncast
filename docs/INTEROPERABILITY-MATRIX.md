@@ -13,7 +13,9 @@ Status vocabulary:
 
 Compilation or packaging is never reported as successful screen mirroring.
 
-## Package matrix (this environment / CI)
+## Package matrix (historical v0.1.0 build evidence)
+
+The v0.2.1 candidate requires fresh package builds, installation and end-to-end software qualification. No v0.2.1 physical or runtime pass is claimed.
 
 | Platform | Architecture | Status |
 |---|---|---|

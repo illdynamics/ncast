@@ -1,5 +1,7 @@
 # Building Ncast on Linux (Fedora)
 
+Build instructions for the v0.2.1 development candidate. The filenames are expected outputs; successful packaging and runtime qualification must be verified separately.
+
 ## Prerequisites
 
 Fedora (x86_64 or aarch64):
@@ -27,6 +29,6 @@ cargo build --release -p ncast-app
 ./packaging/fedora/build-rpm.sh x86_64     # or aarch64
 ```
 
-The RPM lands in `dist/ncast-0.1.0-fedora-<arch>.rpm`.
+The RPM lands in `dist/ncast-0.2.1-fedora-<arch>.rpm`.
 
 The build runs `cargo build --release --locked` inside `rpmbuild`, then installs `ncast-app`, `ncastd`, `ncastctl`, `ncast-recv`, the desktop entry, AppStream metadata, icons, and the license file.
