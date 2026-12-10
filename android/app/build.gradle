@@ -33,21 +33,9 @@ android {
     }
 }
 
-// Build the shared Ncast Rust core through cargo-ndk and place ABI-specific
-// libraries where the Android packaging step expects them.
-tasks.register('buildRustNative', Exec) {
-    workingDir rootProject.projectDir
-    commandLine 'cargo', 'ndk',
-        '-t', 'arm64-v8a',
-        '-t', 'armeabi-v7a',
-        '-t', 'x86_64',
-        '-o', 'app/src/main/jniLibs',
-        'build', '--release', '-p', '../crates/ncast-android'
-}
-
-tasks.named('preBuild').configure {
-    dependsOn 'buildRustNative'
-}
+// The shared Ncast Rust core is built by the CI workflow into
+// app/src/main/jniLibs before Gradle runs. This keeps the Rust toolchain
+// invocation explicit and avoids a Gradle-internal cargo-ndk panic.
 
 dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
