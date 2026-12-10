@@ -10,3 +10,20 @@ peers.json
 .env
 /test-results/
 /playwright-report/
+
+# Agent/tooling state must never be committed.
+/.codeseeq/
+/next-ncast-prompt.md
+
+# Build artifacts.
+/dist/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/.cxx/
+/packaging/*.tar.gz
+*.dmg
+*.rpm
+*.exe
+*.apk

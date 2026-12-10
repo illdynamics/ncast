@@ -1,0 +1,24 @@
+[package]
+name = "ncast-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Ncast desktop application (shared Rust GUI)."
+
+[[bin]]
+name = "ncast-app"
+path = "src/main.rs"
+
+[dependencies]
+ncast-core.workspace = true
+ncast-security.workspace = true
+eframe = "0.29"
+egui = "0.29"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json.workspace = true
+hex.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+ncast-discovery.workspace = true
+

@@ -1,6 +1,6 @@
 model = "deepseek@deepseek-v4-pro"
 model_provider = "codeseeq"
-model_catalog_json = "/Users/wicked/x/ncast/.codeseeq/codex-model-catalog.json"
+model_catalog_json = "/x/ncast/.codeseeq/codex-model-catalog.json"
 
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
@@ -41,5 +41,5 @@ stream_max_retries = 2
 stream_idle_timeout_ms = 600000
 supports_websockets = false
 
-[projects."/Users/wicked/x/ncast"]
+[projects."/x/ncast"]
 trust_level = "trusted"

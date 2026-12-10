@@ -9,7 +9,9 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -113,9 +115,14 @@ impl Identity {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), SecurityError> {
+        #[cfg(unix)]
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
             fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
         }
         let seed = self.signing.to_bytes();
         atomic_write(path, seed.as_ref(), 0o600)
@@ -150,9 +157,14 @@ impl TrustStore {
     }
 
     pub fn save(&self) -> Result<(), SecurityError> {
+        #[cfg(unix)]
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)?;
             fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
         }
         let data = serde_json::to_vec_pretty(&self.peers)
             .map_err(|e| SecurityError::Store(e.to_string()))?;
@@ -184,17 +196,21 @@ impl TrustStore {
     }
 }
 
+#[cfg_attr(not(unix), allow(unused_variables))]
 fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> Result<(), SecurityError> {
     let tmp = path.with_extension("tmp");
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(mode)
-        .open(&tmp)?
-        .write_all(bytes)?;
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        opts.mode(mode);
+    }
+    opts.open(&tmp)?.write_all(bytes)?;
     fs::rename(&tmp, path)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    #[cfg(unix)]
+    {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    }
     Ok(())
 }
 
@@ -612,8 +628,11 @@ mod tests {
         assert!(store.get("abc").is_some());
         assert!(store.revoke("abc").unwrap());
         assert!(store.get("abc").is_none());
-        let meta = fs::metadata(&path).unwrap();
-        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            let meta = fs::metadata(&path).unwrap();
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }
