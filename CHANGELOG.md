@@ -2,6 +2,13 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## v0.2.1 (unreleased)
+
+- Correct Rust formatting failures reported by feature-branch CI; retain all validation gates.
+- Synchronize VERSION, Rust workspace/lockfile, RPM, NSIS, macOS and Android metadata (versionCode 3).
+- Prepare native receive sink, pairing validation, trust consistency, identity persistence, IPC bounds and signing hardening. Full native receive, network authentication and real capture remain unqualified.
+- Add release packaging preflight and update the first-cast mission to target v0.2.1.
+
 ## v0.1.0 (2026-12-10)
 
 First cross-platform release milestone.

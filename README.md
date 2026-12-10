@@ -13,7 +13,7 @@
   <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
 </p>
 
-**Current release: `v0.1.0`** — a build-qualified cross-platform beta, not a fully hardware-qualified production release.
+**Development version: `v0.2.1`** — first-cast beta candidate, not yet released or functionally qualified. **Latest published release: `v0.1.0`** — build-qualified only. See [release repair status](docs/RELEASE-REPAIR-v0.2.1.md).
 
 Ncast is an independent, local-first casting protocol and application suite. It owns device identity, discovery, pairing, session negotiation and control, and it carries media over standard encrypted transports. It does **not** require Google Cast, AirPlay, Miracast, a Google account, or any mandatory cloud service.
 
@@ -26,14 +26,14 @@ Ncast is an independent, local-first casting protocol and application suite. It 
 - **Secure by default** — Ed25519 device identities, single-use pairing tokens, persistent trust records, explicit receiver consent, and permission-gated capture. Discovery is never treated as authentication.
 - **No mandatory cloud.** Ncast talks device-to-device on your own networks.
 
-## What this release contains
+## Current implementation status
 
 | Area | Status |
 |---|---|
 | Wire protocol, deterministic CBOR, session state machine | Implemented and tested |
 | Device identity, pairing, trust store | Implemented and tested |
 | Discovery (interface enumeration, DNS-SD) | Implemented; active mDNS browsing is a roadmap item |
-| Desktop GUI (`ncast-app`) | Implemented on Linux/Windows/macOS: cast/receive configuration, identity, first-use pairing, trusted-device management, status |
+| Desktop GUI (`ncast-app`) | Implemented on Linux/Windows/macOS: cast/receive configuration, identity, token preview/validation, trusted-device management, status |
 | Native media sender path (GStreamer `webrtcbin`) | Implemented and self-tested |
 | Native two-peer WebRTC receive decode | Blocked in this sandbox (see `docs/STATUS.md`) |
 | Screen/microphone/system-audio capture | Permission-gated platform backends are the next milestone; **not yet wired** in this build |
@@ -41,7 +41,7 @@ Ncast is an independent, local-first casting protocol and application suite. It 
 
 Never treat compilation or packaging as proof of working screen mirroring. The exact qualification status of every platform is recorded in `docs/INTEROPERABILITY-MATRIX.md`.
 
-## Supported platforms
+## Platform package targets (v0.1.0 build evidence)
 
 | Platform | Architecture | Package | Qualification |
 |---|---|---|---|
@@ -53,11 +53,11 @@ Never treat compilation or packaging as proof of working screen mirroring. The e
 | Apple macOS | Intel (x86_64) | `.dmg` | Built in CI |
 | Android | arm64-v8a (+ armv7/x86_64) | `.apk` | Development-signed APK built in CI |
 
-**Supported** means the package is genuinely generated and installable. **Qualified** means it has additionally been installed and exercised on real hardware, which is reported separately and honestly in `docs/INTEROPERABILITY-MATRIX.md`.
+These are v0.1.0 build results, not v0.2.1 installation or runtime results. v0.2.1 packages must pass fresh CI and functional qualification.
 
 ## Install
 
-See [docs/INSTALLATION.md](docs/INSTALLATION.md) for per-platform instructions.
+See [docs/INSTALLATION.md](docs/INSTALLATION.md). These example filenames refer to the published v0.1.0 artifacts until v0.2.1 is released.
 
 - **Fedora x86_64:** `sudo dnf install ./ncast-0.1.0-fedora-x86_64.rpm`
 - **Fedora ARM64:** `sudo dnf install ./ncast-0.1.0-fedora-aarch64.rpm`
@@ -66,16 +66,16 @@ See [docs/INSTALLATION.md](docs/INSTALLATION.md) for per-platform instructions.
 - **macOS:** open `ncast-0.1.0-macos-arm64.dmg` or `ncast-0.1.0-macos-x86_64.dmg`, drag `Ncast.app` to Applications
 - **Android:** install `ncast-0.1.0-android.apk` (development signing; see `docs/SIGNING.md`)
 
-## Quick start
+## Current GUI preview (not a casting session)
 
 1. Install the package for your platform.
 2. Launch **Ncast**.
 3. Choose **Cast** (sender) or **Receive** (receiver).
 4. On the receiver, generate a pairing token and share it out-of-band with the sender.
-5. On the sender, add the token under **Devices** to establish a first-use trust record.
+5. On the v0.2.1 sender, validate the token format under **Devices**. No network authentication occurs yet and no trust is granted.
 6. Review and revoke trusted devices any time under **Devices**.
 
-Screen capture is only ever started through the operating system's explicit consent flow. This build does not yet start capture.
+The GUI is not yet connected to a network/media session. Real casting and OS-consented capture are mandatory gates for the upcoming beta.
 
 ## Security and privacy
 

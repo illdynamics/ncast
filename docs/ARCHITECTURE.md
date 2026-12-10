@@ -1,6 +1,6 @@
 # Ncast Architecture
 
-This document describes the implemented architecture with GitHub-renderable Mermaid diagrams. Planned/experimental components are marked explicitly.
+This document describes the v0.2.1 candidate architecture with GitHub-renderable Mermaid diagrams. The integrated network session engine, native receive decode, real capture, and production browser receiver remain planned or unqualified; diagrams showing them describe the target, not completed functionality.
 
 ## A. High-level system architecture
 
@@ -191,7 +191,7 @@ flowchart LR
   FB[Feature branch] --> PR[Pull request]
   PR --> CI[CI qualification]
   CI --> MAIN[Main branch]
-  MAIN --> TAG[Version tag v0.1.0]
+  MAIN --> TAG[Version tag v0.2.1]
   TAG --> FEDX[Fedora x86_64 RPM]
   TAG --> FEDA[Fedora aarch64 RPM]
   TAG --> NUX[Nuxel aarch64 RPM]

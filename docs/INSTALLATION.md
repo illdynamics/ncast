@@ -1,5 +1,7 @@
 # Ncast Installation
 
+The commands below refer to the published v0.1.0 artifacts. v0.2.1 is an unreleased candidate; after qualification use the v0.2.1 filenames and the owner-test guide. Do not treat package availability as working casting.
+
 Release artifacts are published at <https://github.com/illdynamics/ncast/releases/latest>.
 
 ## Fedora Linux

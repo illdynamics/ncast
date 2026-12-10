@@ -1,12 +1,14 @@
 # Ncast Documentation
 
-This is the central technical and operational reference for the Ncast ecosystem. It reflects the actual `v0.1.0` implementation and clearly distinguishes implemented, tested, experimental, planned, and blocked functionality.
+This is the central technical and operational reference for the Ncast ecosystem. It reflects the `v0.2.1` development candidate based on the published v0.1.0 foundation and clearly distinguishes implemented, tested, experimental, planned, and blocked functionality.
+
+**Qualification notice:** v0.2.1 is unreleased; full native receive, authenticated signaling and capture remain mandatory gates. See [release repair status](RELEASE-REPAIR-v0.2.1.md).
 
 ## Project overview
 
 Ncast is an independent, local-first casting system. It owns device identity, discovery, pairing, session negotiation and control, and carries media over standard encrypted transports. It does not require Google Cast, AirPlay, Miracast, or a mandatory cloud service.
 
-Terminology: a **sender** originates a cast; a **receiver** displays it. **Pairing** establishes a persistent first-use trust relationship from an out-of-band token. **Session** is one authorized casting connection.
+Terminology: a **sender** originates a cast; a **receiver** displays it. **Pairing** is designed to establish trust after authenticated proof of possession; current native GUI only validates token format and cannot create trusted peers. **Session** is one authorized casting connection.
 
 ### Status vocabulary
 
@@ -72,7 +74,7 @@ Each platform's install/configuration/permissions/limitations are documented in 
 
 - Repository structure: `crates/` (Rust workspace), `android/` (Gradle), `packaging/`, `.github/workflows/`, `spec/`, `reference/`, `tests/`, `conformance/`, `tools/`, `web-receiver/`.
 - Build: `cargo build --release -p ncast-app`; tests: `cargo test --workspace --locked`; lint: `cargo clippy --workspace --all-targets -- -D warnings`; format: `cargo fmt --all --check`.
-- Versioning: authoritative `VERSION` (`v0.1.0`) with `tools/check_version.py`.
+- Versioning: authoritative `VERSION` (`v0.2.1`) with `tools/check_version.py`.
 - CI/CD: `ci.yml` plus per-platform build workflows and `release.yml`. See `docs/RELEASE-ENGINEERING.md`.
 - Artifact verification: `tools/release_manifest.py` and `tools/gen_sbom.py`.
 

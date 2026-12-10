@@ -1,6 +1,6 @@
 # Verification status — protocol foundation + native media skeleton
 
-Version `0.1.0-alpha.0`. Report date 2026-12-10. This is NOT a finished product.
+Historical foundation report (`0.1.0-alpha.0`, 2026-12-10). Current development version: `v0.2.1`; no new runtime pass is claimed. See [release repair status](RELEASE-REPAIR-v0.2.1.md) and the first-cast mission. This is NOT a finished product.
 
 ## Executed in this environment
 
