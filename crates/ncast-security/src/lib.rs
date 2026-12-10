@@ -1,0 +1,638 @@
+//! Ncast native identities, secure pairing, atomic trust records and
+//! domain-separated transcripts. This crate never logs secrets and never puts
+//! private key material in normal process arguments.
+#![forbid(unsafe_code)]
+
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{self, Write};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+pub const TRANSCRIPT_DOMAIN: &str = "ncast/transcript/v1";
+pub const PAIRING_DOMAIN: &str = "ncast/v1/pair";
+pub const IDENTITY_KEY_LEN: usize = 32;
+pub const SIGNATURE_LEN: usize = 64;
+pub const PAIRING_WINDOW: Duration = Duration::from_secs(300);
+pub const MAX_PAIRING_ATTEMPTS: u32 = 5;
+
+type HmacSha256 = Hmac<Sha256>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SecurityError {
+    #[error("invalid key material: {0}")]
+    InvalidKey(String),
+    #[error("signature verification failed")]
+    BadSignature,
+    #[error("pairing token is malformed or expired")]
+    BadPairingToken,
+    #[error("pairing window is closed")]
+    PairingClosed,
+    #[error("pairing token already used")]
+    TokenReused,
+    #[error("too many failed pairing attempts")]
+    TooManyAttempts,
+    #[error("trust store error: {0}")]
+    Store(String),
+    #[error("io error: {0}")]
+    Io(#[from] io::Error),
+    #[error("hex error: {0}")]
+    Hex(#[from] hex::FromHexError),
+}
+
+/// Ed25519 native identity. The private signing key is generated once and kept
+/// in process memory; persistence is performed only by explicit [`Identity::save`].
+pub struct Identity {
+    signing: SigningKey,
+}
+
+impl Identity {
+    pub fn generate() -> Self {
+        let seed: [u8; IDENTITY_KEY_LEN] = rand::random();
+        Self {
+            signing: SigningKey::from_bytes(&seed),
+        }
+    }
+
+    pub fn from_seed(seed: &[u8; IDENTITY_KEY_LEN]) -> Self {
+        Self {
+            signing: SigningKey::from_bytes(seed),
+        }
+    }
+
+    pub fn public_key(&self) -> [u8; IDENTITY_KEY_LEN] {
+        self.signing.verifying_key().to_bytes()
+    }
+
+    pub fn verifying_key(&self) -> VerifyingKey {
+        self.signing.verifying_key()
+    }
+
+    pub fn sign(&self, message: &[u8]) -> [u8; SIGNATURE_LEN] {
+        self.signing.sign(message).to_bytes()
+    }
+
+    pub fn verify(
+        &self,
+        message: &[u8],
+        signature: &[u8; SIGNATURE_LEN],
+    ) -> Result<(), SecurityError> {
+        let sig = Signature::from_bytes(signature);
+        self.signing
+            .verifying_key()
+            .verify_strict(message, &sig)
+            .map_err(|_| SecurityError::BadSignature)
+    }
+
+    pub fn fingerprint(&self) -> [u8; 32] {
+        Sha256::digest(self.public_key()).into()
+    }
+
+    pub fn load_or_create(path: &Path) -> Result<Self, SecurityError> {
+        if path.exists() {
+            let bytes = fs::read(path)?;
+            if bytes.len() != IDENTITY_KEY_LEN {
+                return Err(SecurityError::InvalidKey(format!(
+                    "identity file must be {} bytes",
+                    IDENTITY_KEY_LEN
+                )));
+            }
+            let mut seed = [0u8; IDENTITY_KEY_LEN];
+            seed.copy_from_slice(&bytes);
+            Ok(Self::from_seed(&seed))
+        } else {
+            let identity = Self::generate();
+            identity.save(path)?;
+            Ok(identity)
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), SecurityError> {
+        #[cfg(unix)]
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+            fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let seed = self.signing.to_bytes();
+        atomic_write(path, seed.as_ref(), 0o600)
+    }
+}
+
+/// A long-lived trust record for one remote peer.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct TrustedPeer {
+    pub name: String,
+    pub identity_pub: String,
+    pub fingerprint: String,
+    pub added_at_unix: u64,
+    pub revoked: bool,
+}
+
+/// Atomic, permission-checked JSON trust store.
+pub struct TrustStore {
+    path: PathBuf,
+    peers: BTreeMap<String, TrustedPeer>,
+}
+
+impl TrustStore {
+    pub fn open(path: PathBuf) -> Result<Self, SecurityError> {
+        let peers = if path.exists() {
+            let data = fs::read(&path)?;
+            serde_json::from_slice(&data).map_err(|e| SecurityError::Store(e.to_string()))?
+        } else {
+            BTreeMap::new()
+        };
+        Ok(Self { path, peers })
+    }
+
+    pub fn save(&self) -> Result<(), SecurityError> {
+        #[cfg(unix)]
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+            fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let data = serde_json::to_vec_pretty(&self.peers)
+            .map_err(|e| SecurityError::Store(e.to_string()))?;
+        atomic_write(&self.path, &data, 0o600)
+    }
+
+    pub fn upsert(&mut self, key: &str, peer: TrustedPeer) -> Result<(), SecurityError> {
+        self.peers.insert(key.to_owned(), peer);
+        self.save()
+    }
+
+    pub fn get(&self, key: &str) -> Option<&TrustedPeer> {
+        self.peers.get(key).filter(|p| !p.revoked)
+    }
+
+    pub fn revoke(&mut self, key: &str) -> Result<bool, SecurityError> {
+        match self.peers.get_mut(key) {
+            Some(p) => {
+                p.revoked = true;
+                self.save()?;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.peers.keys()
+    }
+}
+
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> Result<(), SecurityError> {
+    let tmp = path.with_extension("tmp");
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        opts.mode(mode);
+    }
+    opts.open(&tmp)?.write_all(bytes)?;
+    fs::rename(&tmp, path)?;
+    #[cfg(unix)]
+    {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    }
+    Ok(())
+}
+
+/// A 256-bit single-use pairing secret bound to one receiver.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PairingSecret {
+    secret: [u8; 32],
+    created: SystemTime,
+    attempts: u32,
+    consumed: bool,
+}
+
+impl PairingSecret {
+    pub fn generate() -> Self {
+        Self {
+            secret: rand::random(),
+            created: SystemTime::now(),
+            attempts: 0,
+            consumed: false,
+        }
+    }
+
+    pub fn from_bytes(secret: [u8; 32]) -> Self {
+        Self {
+            secret,
+            created: SystemTime::now(),
+            attempts: 0,
+            consumed: false,
+        }
+    }
+
+    pub fn secret_bytes(&self) -> &[u8; 32] {
+        &self.secret
+    }
+
+    pub fn expired(&self) -> bool {
+        SystemTime::now()
+            .duration_since(self.created)
+            .map(|d| d > PAIRING_WINDOW)
+            .unwrap_or(true)
+    }
+
+    /// Verify a sender proof over the receiver challenge nonce and both
+    /// identities. Consumes the secret on success.
+    pub fn verify_proof(
+        &mut self,
+        nonce_receiver: &[u8; 32],
+        identity_receiver: &[u8; 32],
+        identity_sender: &[u8; 32],
+        proof: &[u8],
+    ) -> Result<(), SecurityError> {
+        if self.consumed {
+            return Err(SecurityError::TokenReused);
+        }
+        if self.expired() {
+            return Err(SecurityError::PairingClosed);
+        }
+        if self.attempts >= MAX_PAIRING_ATTEMPTS {
+            return Err(SecurityError::TooManyAttempts);
+        }
+        self.attempts += 1;
+        let mut mac = HmacSha256::new_from_slice(&self.secret).expect("valid HMAC key");
+        mac.update(pairing_message(nonce_receiver, identity_receiver, identity_sender).as_slice());
+        if mac.verify_slice(proof).is_err() {
+            return Err(SecurityError::BadPairingToken);
+        }
+        self.consumed = true;
+        Ok(())
+    }
+
+    pub fn attempts(&self) -> u32 {
+        self.attempts
+    }
+}
+
+fn pairing_message(
+    nonce_receiver: &[u8; 32],
+    identity_receiver: &[u8; 32],
+    identity_sender: &[u8; 32],
+) -> Vec<u8> {
+    let mut msg = Vec::new();
+    msg.extend_from_slice(PAIRING_DOMAIN.as_bytes());
+    msg.push(0);
+    msg.extend_from_slice(nonce_receiver);
+    msg.extend_from_slice(identity_receiver);
+    msg.extend_from_slice(identity_sender);
+    msg
+}
+
+#[cfg(test)]
+fn pairing_proof(
+    secret: &[u8; 32],
+    nonce_receiver: &[u8; 32],
+    identity_receiver: &[u8; 32],
+    identity_sender: &[u8; 32],
+) -> Vec<u8> {
+    let mut mac = HmacSha256::new_from_slice(secret).expect("valid HMAC key");
+    mac.update(&pairing_message(
+        nonce_receiver,
+        identity_receiver,
+        identity_sender,
+    ));
+    mac.finalize().into_bytes().to_vec()
+}
+
+/// SHA-256 fingerprint of a raw Ed25519 public key.
+pub fn public_key_fingerprint(pubkey: &[u8; 32]) -> [u8; 32] {
+    Sha256::digest(pubkey).into()
+}
+
+/// Out-of-band pairing token (`ncast://pair?...`) with a 256-bit secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairingToken {
+    pub version: u8,
+    pub fingerprint: [u8; 32],
+    pub secret: [u8; 32],
+    pub host: String,
+    pub port: u16,
+}
+
+impl PairingToken {
+    pub fn new(fingerprint: [u8; 32], secret: [u8; 32], host: String, port: u16) -> Self {
+        Self {
+            version: 1,
+            fingerprint,
+            secret,
+            host,
+            port,
+        }
+    }
+
+    pub fn encode(&self) -> String {
+        format!(
+            "ncast://pair?v={}&fp={}&s={}&h={}:{}",
+            self.version,
+            hex::encode(self.fingerprint),
+            base32_nopad(&self.secret),
+            self.host,
+            self.port
+        )
+    }
+
+    pub fn parse(s: &str) -> Result<Self, SecurityError> {
+        let rest = s
+            .strip_prefix("ncast://pair?")
+            .ok_or(SecurityError::BadPairingToken)?;
+        let mut version = None;
+        let mut fp = None;
+        let mut secret = None;
+        let mut hostport = None;
+        for part in rest.split('&') {
+            let (k, v) = part.split_once('=').ok_or(SecurityError::BadPairingToken)?;
+            match k {
+                "v" => {
+                    version = Some(
+                        v.parse::<u8>()
+                            .map_err(|_| SecurityError::BadPairingToken)?,
+                    )
+                }
+                "fp" => fp = Some(decode_hex_32(v)?),
+                "s" => secret = Some(decode_base32_nopad(v)?),
+                "h" => hostport = Some(v.to_owned()),
+                _ => return Err(SecurityError::BadPairingToken),
+            }
+        }
+        let (version, fingerprint, secret, hostport) = (
+            version.ok_or(SecurityError::BadPairingToken)?,
+            fp.ok_or(SecurityError::BadPairingToken)?,
+            secret.ok_or(SecurityError::BadPairingToken)?,
+            hostport.ok_or(SecurityError::BadPairingToken)?,
+        );
+        if version != 1 {
+            return Err(SecurityError::BadPairingToken);
+        }
+        let (host, port) = parse_host_port(&hostport)?;
+        Ok(Self {
+            version,
+            fingerprint,
+            secret,
+            host,
+            port,
+        })
+    }
+}
+
+fn parse_host_port(s: &str) -> Result<(String, u16), SecurityError> {
+    if let Some(rest) = s.strip_prefix('[') {
+        let (host, tail) = rest.split_once(']').ok_or(SecurityError::BadPairingToken)?;
+        let port = tail
+            .strip_prefix(':')
+            .ok_or(SecurityError::BadPairingToken)?;
+        return Ok((
+            host.to_owned(),
+            port.parse().map_err(|_| SecurityError::BadPairingToken)?,
+        ));
+    }
+    let (host, port) = s.rsplit_once(':').ok_or(SecurityError::BadPairingToken)?;
+    if host.contains(':') {
+        return Err(SecurityError::BadPairingToken);
+    }
+    Ok((
+        host.to_owned(),
+        port.parse().map_err(|_| SecurityError::BadPairingToken)?,
+    ))
+}
+
+fn decode_hex_32(s: &str) -> Result<[u8; 32], SecurityError> {
+    let bytes = hex::decode(s)?;
+    let mut out = [0u8; 32];
+    if bytes.len() != 32 {
+        return Err(SecurityError::BadPairingToken);
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
+}
+
+const B32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+pub fn base32_nopad(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    let mut buf = 0u32;
+    let mut bits = 0u32;
+    for &b in bytes {
+        buf = (buf << 8) | b as u32;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(B32[((buf >> bits) & 31) as usize] as char);
+        }
+    }
+    if bits > 0 {
+        out.push(B32[((buf << (5 - bits)) & 31) as usize] as char);
+    }
+    out
+}
+
+pub fn decode_base32_nopad(s: &str) -> Result<[u8; 32], SecurityError> {
+    if s.is_empty() || s.len() > 64 {
+        return Err(SecurityError::BadPairingToken);
+    }
+    let mut buf = 0u64;
+    let mut bits = 0u32;
+    let mut out = Vec::with_capacity(s.len() * 5 / 8);
+    for c in s.bytes() {
+        let v = B32
+            .iter()
+            .position(|&x| x == c.to_ascii_uppercase())
+            .ok_or(SecurityError::BadPairingToken)?;
+        buf = (buf << 5) | v as u64;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    if out.len() != 32 {
+        return Err(SecurityError::BadPairingToken);
+    }
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(&out);
+    Ok(arr)
+}
+
+/// Canonical, domain-separated transcript used before accepting media/control.
+#[allow(clippy::too_many_arguments)]
+pub fn transcript_hash(
+    role: u8,
+    sender_identity: &[u8; 32],
+    receiver_identity: &[u8; 32],
+    version_major: u8,
+    version_minor: u8,
+    profile: &str,
+    session_id: &[u8; 32],
+    sender_nonce: &[u8; 32],
+    receiver_nonce: &[u8; 32],
+    sdp_sha256: &[u8; 32],
+    dtls_fingerprint: &str,
+    media_capability: &str,
+) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(TRANSCRIPT_DOMAIN.as_bytes());
+    h.update([0u8]);
+    h.update([role]);
+    h.update(sender_identity);
+    h.update(receiver_identity);
+    h.update([version_major, version_minor]);
+    push_len(&mut h, profile.as_bytes());
+    h.update(session_id);
+    h.update(sender_nonce);
+    h.update(receiver_nonce);
+    h.update(sdp_sha256);
+    push_len(&mut h, dtls_fingerprint.as_bytes());
+    push_len(&mut h, media_capability.as_bytes());
+    h.finalize().into()
+}
+
+fn push_len(h: &mut Sha256, bytes: &[u8]) {
+    h.update((bytes.len() as u64).to_be_bytes());
+    h.update(bytes);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identity_roundtrip_and_verify() {
+        let id = Identity::generate();
+        let msg = b"hello";
+        let sig = id.sign(msg);
+        id.verify(msg, &sig).unwrap();
+        let mut bad = sig;
+        bad[0] ^= 1;
+        assert!(id.verify(msg, &bad).is_err());
+    }
+
+    #[test]
+    fn base32_roundtrip() {
+        for _ in 0..100 {
+            let secret: [u8; 32] = rand::random();
+            assert_eq!(decode_base32_nopad(&base32_nopad(&secret)).unwrap(), secret);
+        }
+    }
+
+    #[test]
+    fn pairing_token_roundtrip() {
+        let token = PairingToken::new([7u8; 32], [8u8; 32], "192.168.1.20".into(), 47878);
+        assert_eq!(PairingToken::parse(&token.encode()).unwrap(), token);
+        assert!(PairingToken::parse("ncast://pair?v=2&fp=00&s=AA&h=a:1").is_err());
+    }
+
+    #[test]
+    fn pairing_secret_single_use_and_attempts() {
+        let mut secret = PairingSecret::from_bytes([1u8; 32]);
+        let nr = [2u8; 32];
+        let ir = [3u8; 32];
+        let is = [4u8; 32];
+        let proof = pairing_proof(secret.secret_bytes(), &nr, &ir, &is);
+        secret.verify_proof(&nr, &ir, &is, &proof).unwrap();
+        assert!(matches!(
+            secret.verify_proof(&nr, &ir, &is, &proof),
+            Err(SecurityError::TokenReused)
+        ));
+    }
+
+    #[test]
+    fn pairing_wrong_proof_increments_attempts() {
+        let mut secret = PairingSecret::from_bytes([1u8; 32]);
+        let nr = [2u8; 32];
+        let ir = [3u8; 32];
+        let is = [4u8; 32];
+        for _ in 0..MAX_PAIRING_ATTEMPTS {
+            assert!(matches!(
+                secret.verify_proof(&nr, &ir, &is, &[0u8; 32]),
+                Err(SecurityError::BadPairingToken)
+            ));
+        }
+        let proof = pairing_proof(secret.secret_bytes(), &nr, &ir, &is);
+        assert!(matches!(
+            secret.verify_proof(&nr, &ir, &is, &proof),
+            Err(SecurityError::TooManyAttempts)
+        ));
+    }
+
+    #[test]
+    fn transcript_is_domain_separated() {
+        let h1 = transcript_hash(
+            1,
+            &[1; 32],
+            &[2; 32],
+            1,
+            0,
+            "p",
+            &[3; 32],
+            &[4; 32],
+            &[5; 32],
+            &[5; 32],
+            "f",
+            "h264 opus",
+        );
+        let h2 = transcript_hash(
+            2,
+            &[1; 32],
+            &[2; 32],
+            1,
+            0,
+            "p",
+            &[3; 32],
+            &[4; 32],
+            &[5; 32],
+            &[5; 32],
+            "f",
+            "h264 opus",
+        );
+        assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn trust_store_persists() {
+        let dir = std::env::temp_dir().join(format!("ncast-sec-test-{}", std::process::id()));
+        let path = dir.join("peers.json");
+        let mut store = TrustStore::open(path.clone()).unwrap();
+        store
+            .upsert(
+                "abc",
+                TrustedPeer {
+                    name: "x".into(),
+                    identity_pub: "00".repeat(32),
+                    fingerprint: "11".repeat(32),
+                    added_at_unix: 0,
+                    revoked: false,
+                },
+            )
+            .unwrap();
+        assert!(store.get("abc").is_some());
+        assert!(store.revoke("abc").unwrap());
+        assert!(store.get("abc").is_none());
+        #[cfg(unix)]
+        {
+            let meta = fs::metadata(&path).unwrap();
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

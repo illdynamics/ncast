@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ncast.Ncast</id>
+  <name>Ncast</name>
+  <summary>Independent, local-first casting across ordinary IP networks</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Proprietary</project_license>
+  <url type="homepage">https://github.com/illdynamics/ncast</url>
+  <description>
+    <p>
+      Ncast casts audio and video between nearby devices over ordinary IP
+      networks (Ethernet, Wi-Fi, routed private networks and ZeroTier) without
+      requiring Google Cast, AirPlay, Miracast or a mandatory cloud service.
+    </p>
+    <p>
+      This build provides the shared Ncast control plane (identity, discovery,
+      pairing, trusted devices and session configuration). Platform-specific
+      screen and audio capture is permission-gated and documented separately.
+    </p>
+  </description>
+  <launchable type="desktop-id">ncast.desktop</launchable>
+  <provides>
+    <binary>ncast-app</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-10"/>
+  </releases>
+</component>

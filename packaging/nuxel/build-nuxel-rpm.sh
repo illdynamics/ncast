@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Build the dedicated Nuxel ARM64 RPM. This produces the same shared Ncast
+# binary as the Fedora aarch64 package but under the Nuxel-specific launcher
+# and package metadata. It contains no Android userspace dependencies.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$REPO_ROOT"
+
+VERSION_TAG="$(cat VERSION)"
+VERSION="${VERSION_TAG#v}"
+
+TOP="$(mktemp -d)"
+trap 'rm -rf "$TOP"' EXIT
+mkdir -p "$TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+
+git archive --format=tar --prefix="ncast-${VERSION}/" HEAD | gzip -9 > "$TOP/SOURCES/ncast-${VERSION}.tar.gz"
+cp packaging/nuxel/ncast-nuxel.spec "$TOP/SPECS/ncast-nuxel.spec"
+
+rpmbuild \
+  --define "_topdir $TOP" \
+  --define "dist .nuxel" \
+  -bb "$TOP/SPECS/ncast-nuxel.spec"
+
+OUT="$REPO_ROOT/dist"
+mkdir -p "$OUT"
+find "$TOP/RPMS" -name '*.rpm' -exec cp -v {} "$OUT/" \;
+SRC="$(find "$OUT" -name 'ncast-*.rpm' ! -name 'ncast-debug*' ! -name '*src.rpm' | head -n1)"
+if [ -n "$SRC" ]; then
+  mv -f "$SRC" "$OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
+  echo "Built: $OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
+fi

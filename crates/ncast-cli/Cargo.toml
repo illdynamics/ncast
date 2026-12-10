@@ -1,0 +1,18 @@
+[package]
+name = "ncast-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Command-line client for the Ncast daemon."
+
+[[bin]]
+name = "ncastctl"
+path = "src/main.rs"
+
+[dependencies]
+ncast-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+thiserror.workspace = true

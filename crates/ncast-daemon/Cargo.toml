@@ -1,0 +1,20 @@
+[package]
+name = "ncast-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Ncast daemon with stable versioned local Unix-socket IPC."
+
+[[bin]]
+name = "ncastd"
+path = "src/main.rs"
+
+[dependencies]
+ncast-core.workspace = true
+ncast-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+hex.workspace = true
+libc.workspace = true

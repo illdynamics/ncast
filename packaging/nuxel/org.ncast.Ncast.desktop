@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ncast
+GenericName=Casting
+Comment=Independent, local-first casting across ordinary IP networks
+Exec=ncast-app
+Icon=ncast
+Terminal=false
+Categories=AudioVideo;Network;
+Keywords=cast;screen;mirror;stream;receiver;sender;
+StartupNotify=true

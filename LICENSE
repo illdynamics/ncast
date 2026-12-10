@@ -1,0 +1,13 @@
+Ncast — proprietary, all rights reserved ("UNLICENSED")
+
+Copyright (c) 2026 Ncast contributors.
+
+This software and its source code are proprietary. No license is granted to
+copy, modify, distribute, sublicense, or create derivative works of this
+software, in whole or in part, except as expressly authorized in writing by
+the copyright holder.
+
+Redistribution of packaged binaries is subject to the same restriction and to
+the redistributable third-party runtime notices documented in
+docs/RELEASE-ENGINEERING.md and docs/SECURITY.md. Third-party dependencies
+retain their own licenses and notices.

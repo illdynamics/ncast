@@ -1,0 +1,16 @@
+[package]
+name = "ncast-discovery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Interface enumeration, candidate filtering and DNS-SD advertisement for Ncast."
+
+[dependencies]
+ncast-core.workspace = true
+getifaddrs.workspace = true
+mdns-sd.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
