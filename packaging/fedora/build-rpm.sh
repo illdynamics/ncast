@@ -29,7 +29,7 @@ mkdir -p "$OUT"
 find "$TOP/RPMS" -name '*.rpm' -exec cp -v {} "$OUT/" \;
 
 # Final artifact name uses the mission-required platform suffix.
-SRC="$(find "$OUT" -name 'ncast-*.rpm' | head -n1)"
+SRC="$(find "$OUT" -name 'ncast-*.rpm' ! -name 'ncast-debug*' ! -name '*src.rpm' | head -n1)"
 if [ -n "$SRC" ]; then
   DEST="$OUT/ncast-${VERSION}-fedora-${ARCH}.rpm"
   mv -f "$SRC" "$DEST"

@@ -25,7 +25,7 @@ rpmbuild \
 OUT="$REPO_ROOT/dist"
 mkdir -p "$OUT"
 find "$TOP/RPMS" -name '*.rpm' -exec cp -v {} "$OUT/" \;
-SRC="$(find "$OUT" -name 'ncast-*.rpm' | head -n1)"
+SRC="$(find "$OUT" -name 'ncast-*.rpm' ! -name 'ncast-debug*' ! -name '*src.rpm' | head -n1)"
 if [ -n "$SRC" ]; then
   mv -f "$SRC" "$OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
   echo "Built: $OUT/ncast-${VERSION}-nuxel-aarch64.rpm"

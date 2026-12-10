@@ -79,5 +79,5 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
-* Wed Dec 10 2026 Ncast contributors <net.rvp@gmail.com> - 0.1.0-1
+* Thu Dec 10 2026 Ncast contributors <net.rvp@gmail.com> - 0.1.0-1
 - First cross-platform release.
