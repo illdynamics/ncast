@@ -70,7 +70,7 @@ Unsigned integer keys used inside message payloads:
 | 19  | video_enabled        | bool                                                |
 | 20  | position_ms          | uint (seek position)                                |
 | 21  | volume               | uint, 0..=100                                       |
-| 22  | stats                | map of text -> uint                                 |
+| 22  | stats                | map of uint metric-id -> uint value               |
 | 23  | transcript_hash      | bytes (SHA-256 of domain-separated transcript)      |
 | 24  | signature            | bytes (Ed25519 signature over transcript)           |
 | 25  | resume_token         | bytes (opaque, bound to identities)                 |
@@ -87,7 +87,7 @@ Keys not listed here are reserved and MUST be rejected in critical messages (§8
 |-----:|-------------------|------------------|:--------:|--------------------------------------------------|
 | 1    | HELLO             | both             | yes      | 0,1,2,3,4,7                                      |
 | 2    | PING              | both             | no       | 0 (nonce uint; note: envelope does not carry this) |
-| 3    | PONG              | both             | no       | 0 (nonce uint) + 26 (correlation_id)             |
+| 3    | PONG              | both             | no       | 0 (nonce uint); 26 (correlation_id) optional      |
 | 4    | OFFER             | sender->receiver | yes      | 6,10,9                                            |
 | 5    | ANSWER            | receiver->sender | yes      | 6,8,9                                             |
 | 6    | SESSION_REQUEST   | sender->receiver | yes      | 6,11,13,14,15,16,17,18,19                         |

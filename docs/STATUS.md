@@ -1,31 +1,43 @@
-# Verification status — foundation handoff
+# Verification status — protocol foundation + native media skeleton
 
-Version `0.1.0-alpha.0` (chosen for development foundation; not a release). Report date 2026-12-10.
+Version `0.1.0-alpha.0`. Report date 2026-12-10. This is NOT a finished product.
 
-## Executed locally
+## Executed in this environment
 
 | Check | Result |
 |---|---|
-| Uploaded TCP reference before changes | PASS, 20/20 unittest cases |
-| Hardened TCP reference | PASS, 22/22 unittest cases (2 new regressions) |
-| New Python control and state suite | PASS, 9/9 unittest cases |
-| Golden and negative vectors | PASS, 15 vectors inside the suite |
-| Deterministic mutated frame corpus | PASS, 5,000 cases inside the suite |
-| Separate-process TCP smoke | PASS, first pairing and reconnect, each H.264 640×360 with 30 decoded frames at configured 30fps |
-| Rust compilation / unit tests | NOT RUN: no rustc/cargo in this environment |
-| Chromium WebRTC lab | BLOCKED: page navigation returned `net::ERR_BLOCKED_BY_ADMINISTRATOR` for localhost; no frames or media results measured |
-| GitHub write | BLOCKED: repo size 0, no branches; first README commit returned 403 `Resource not accessible by integration` despite repository metadata reporting push permission |
-| Real screen/audio, two-machine LAN/WLAN, ZeroTier, devices, browser interoperability | NOT RUN |
+| Python control/session conformance | PASS, 9/9 |
+| TCP reference unit tests | PASS, 22/22 |
+| TCP separate-process smoke (loopback, synthetic H.264) | PASS |
+| Rust workspace build | PASS, all 8 crates + 3 binaries |
+| Rust unit tests | PASS, core 10, security 7, transport 3, discovery 5, media 1 |
+| `cargo fmt --all --check` | PASS |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
+| `cargo test --workspace --locked` | PASS |
+| JavaScript oracle (`conformance/validate_js.mjs`) | PASS, 15 vectors |
+| Native video encoder path (vp8enc) | PASS, real encoded buffers |
+| Native two-peer WebRTC receive decode | BLOCKED in sandbox: signaling/ICE/DTLS connect, but decoded buffers are not emitted; exact reproduction in `tools/ncast-media-probe` pending owner hardware/plugin validation |
+| Real screen/audio capture (Nuxel/PipeWire) | NOT RUN / NEEDS_OWNER_TEST |
+| Two-machine LAN/WLAN/IPv6/hotspot/USB Ethernet | NOT RUN / NEEDS_OWNER_TEST |
+| ZeroTier two-peer route | NOT RUN / NEEDS_OWNER_TEST |
+| Browser receiver on a separate physical machine | NOT RUN / NEEDS_OWNER_TEST |
+| Galaxy S10+/Moto G7 Power/Pixel native Linux encode | NOT RUN / NEEDS_OWNER_TEST |
 
-Test environment: Python 3.13 (check interpreter if reproducing), cryptography 46.0.4, FFmpeg/ffprobe with libx264, Chromium 144. Local loopback tests do not establish remote connectivity, latency, throughput, hardware acceleration or production security. CI configuration is included but has not run on GitHub.
+Environment: Fedora 43 x86_64, Python 3.11.8, FFmpeg 7.1.5 with libx264, GStreamer 1.26.11 with webrtcbin/libnice, Rust 1.100.1 (rustup toolchain), Node 20. Loopback tests do not establish remote connectivity, latency, throughput, hardware acceleration or production security.
 
-## Changes to imported reference
+## What the Rust workspace actually contains
 
-- First-pair `cast()` requires a valid out-of-band pin before opening a socket.
-- Application receiver challenge key must match the TLS certificate's Ed25519 key.
-- Two regression tests, README warning, and spec addendum added; historical research report retained verbatim.
-- Remaining issues: output overwrite, one connection at a time, no keepalive, no IPv6 receiver qualification, token CLI argument exposure, unbounded disk usage, incomplete key-store permission/atomicity checks, no live playback, subprocess stderr handling may stall, no full channel-bound transcript or independent audit. Do not deploy as production service.
+- `ncast-core`: complete `ncast.control.v1` envelope, deterministic CBOR subset, stable 22-message registry, schema validation, session state guard, per-direction ID tracker, golden/negative/property tests.
+- `ncast-security`: Ed25519 native identity, atomic 0600 trust store, single-use 256-bit pairing tokens, HMAC pairing proofs, domain-separated transcript, tests.
+- `ncast-discovery`: interface/route enumeration, candidate filtering, IPv4/bracketed-IPv6 endpoints, DNS-SD advertisement wrapper, tests.
+- `ncast-transport`: bounded FIFO control channel, strict message-ID/replay guard, tests.
+- `ncast-media`: GStreamer `webrtcbin` sender/receiver scaffolding, SDP offer/answer/ICE signaling, sender encode pipeline; native video encode verified, two-peer receive decode blocked (above).
+- `ncast-daemon` (`ncastd`), `ncast-cli` (`ncastctl`), `ncast-recv`: versioned local Unix-socket IPC, CLI, receiver selftest binary.
 
-## Delivery
+## Known blockers
 
-Local Git history: `main` contains a minimal bootstrap README; `cs/ncast-protocol-foundation` contains the foundation commit. Neither remote ref was created by this session. The Git bundle preserves both commits. Restore with `git clone -b cs/ncast-protocol-foundation <bundle>`, add real `origin`, verify remote state, then push without force. If remote main now exists, cherry-pick the foundation commit onto a new branch from origin/main instead of overwriting history. See mission.
+1. Native two-peer WebRTC receive decode is not emitting decoded buffers in this sandbox even though `webrtcbin` reaches DTLS/ICE connected and validates remote SSRCs. This is a real software gate, not a hardware gate.
+2. No real Nuxel screen capture, no physical device, LAN/WLAN/ZeroTier/browser interop, no hardware encode. These are `NEEDS_OWNER_TEST`.
+3. Legacy TLS/TCP reference still has its documented limitations and remains disabled-by-default experimental.
+
+Do not promote this as a finished MVP. Next step is to fix blocker 1 on owner hardware with GStreamer debug logs, then qualify capture and transport on devices.
