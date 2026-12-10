@@ -1,47 +1,128 @@
-# Ncast 🐧
+<p align="center">
+  <img src="./ncast-logo.png" alt="Ncast" width="240">
+</p>
 
-Independent, local-first casting across ordinary IP networks. No required proprietary casting ecosystem or Ncast cloud. **`0.1.0-alpha.0` — protocol foundation and native media skeleton, not a finished product.**
+<h1 align="center">Ncast</h1>
 
-Ncast owns identity, pairing, discovery, session policy and control. The production profile uses Rust and GStreamer/WebRTC. The supplied Python TLS/TCP experiment is retained separately and is not wire-compatible with the new WebRTC profile.
+<p align="center">
+  Independent casting. Any network. Any supported device.
+</p>
 
-## Start here
+<p align="center">
+  <a href="https://github.com/illdynamics/ncast/actions/workflows/ci.yml"><img src="https://github.com/illdynamics/ncast/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
+</p>
 
-- [Wire control specification](spec/ncast-wire-v1.0.md) — normative envelope, CBOR subset, message registry, schemas and state machine.
-- [Verification status](docs/STATUS.md) — exact pass/fail evidence and explicit blockers.
-- [Qualification plan and owner commands](docs/QUALIFICATION.md).
-- [Threat model](docs/THREAT-MODEL.md).
-- [Final audit](docs/FINAL-AUDIT.md).
-- [Agent mission](NCAST-AGENT-MISSION.md).
+**Current release: `v0.1.0`** — a build-qualified cross-platform beta, not a fully hardware-qualified production release.
 
-## Implemented crates
+Ncast is an independent, local-first casting protocol and application suite. It owns device identity, discovery, pairing, session negotiation and control, and it carries media over standard encrypted transports. It does **not** require Google Cast, AirPlay, Miracast, a Google account, or any mandatory cloud service.
 
-- `ncast-core`: dependency-free `ncast.control.v1` wire codec, deterministic CBOR, full message registry/schemas, session state, replay guards.
-- `ncast-security`: Ed25519 identity, atomic trust records, single-use pairing tokens, domain-separated transcripts.
-- `ncast-discovery`: interface/route enumeration, candidate filtering, endpoint parsing, DNS-SD advertisement.
-- `ncast-transport`: bounded control channel and message-ID/replay guards.
-- `ncast-media`: GStreamer `webrtcbin` sender/receiver scaffolding and sender encode pipeline.
-- `ncast-daemon` / `ncast-cli` / `ncast-recv`: local Unix-socket IPC daemon, CLI, receiver self-test binary.
+> **Download:** <https://github.com/illdynamics/ncast/releases/latest>
 
-## Development and local verification
+## What Ncast is
 
-Python 3.10+; FFmpeg/ffprobe with libx264; Rust stable (1.96+); Node 20; GStreamer 1.26 with `webrtcbin` and `libnice-gstreamer1`.
+- **One shared protocol** across Linux, Windows, macOS and Android (`ncast.control.v1`, deterministic CBOR, WebRTC media transport).
+- **Local-first networking** over Ethernet, Wi-Fi, routed private networks and ZeroTier. IPv4 and IPv6.
+- **Secure by default** — Ed25519 device identities, single-use pairing tokens, persistent trust records, explicit receiver consent, and permission-gated capture. Discovery is never treated as authentication.
+- **No mandatory cloud.** Ncast talks device-to-device on your own networks.
+
+## What this release contains
+
+| Area | Status |
+|---|---|
+| Wire protocol, deterministic CBOR, session state machine | Implemented and tested |
+| Device identity, pairing, trust store | Implemented and tested |
+| Discovery (interface enumeration, DNS-SD) | Implemented; active mDNS browsing is a roadmap item |
+| Desktop GUI (`ncast-app`) | Implemented on Linux/Windows/macOS: cast/receive configuration, identity, first-use pairing, trusted-device management, status |
+| Native media sender path (GStreamer `webrtcbin`) | Implemented and self-tested |
+| Native two-peer WebRTC receive decode | Blocked in this sandbox (see `docs/STATUS.md`) |
+| Screen/microphone/system-audio capture | Permission-gated platform backends are the next milestone; **not yet wired** in this build |
+| Physical LAN/WLAN/ZeroTier/browser interoperability | `NEEDS_OWNER_TEST` |
+
+Never treat compilation or packaging as proof of working screen mirroring. The exact qualification status of every platform is recorded in `docs/INTEROPERABILITY-MATRIX.md`.
+
+## Supported platforms
+
+| Platform | Architecture | Package | Qualification |
+|---|---|---|---|
+| Fedora Linux | x86_64 | `.rpm` | Package built and verified locally |
+| Fedora Linux | aarch64 | `.rpm` | Built in CI (ARM runner) |
+| Nuxel (native mobile Linux) | aarch64 | `.rpm` | Dedicated package, built in CI |
+| Microsoft Windows | x86_64 | `.exe` (NSIS installer) | Built in CI |
+| Apple macOS | Apple Silicon (arm64) | `.dmg` | Built in CI |
+| Apple macOS | Intel (x86_64) | `.dmg` | Built in CI |
+| Android | arm64-v8a (+ armv7/x86_64) | `.apk` | Development-signed APK built in CI |
+
+**Supported** means the package is genuinely generated and installable. **Qualified** means it has additionally been installed and exercised on real hardware, which is reported separately and honestly in `docs/INTEROPERABILITY-MATRIX.md`.
+
+## Install
+
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for per-platform instructions.
+
+- **Fedora x86_64:** `sudo dnf install ./ncast-0.1.0-fedora-x86_64.rpm`
+- **Fedora ARM64:** `sudo dnf install ./ncast-0.1.0-fedora-aarch64.rpm`
+- **Nuxel:** `sudo rpm -Uvh ./ncast-0.1.0-nuxel-aarch64.rpm`
+- **Windows:** run `ncast-0.1.0-windows-x86_64-setup.exe`
+- **macOS:** open `ncast-0.1.0-macos-arm64.dmg` or `ncast-0.1.0-macos-x86_64.dmg`, drag `Ncast.app` to Applications
+- **Android:** install `ncast-0.1.0-android.apk` (development signing; see `docs/SIGNING.md`)
+
+## Quick start
+
+1. Install the package for your platform.
+2. Launch **Ncast**.
+3. Choose **Cast** (sender) or **Receive** (receiver).
+4. On the receiver, generate a pairing token and share it out-of-band with the sender.
+5. On the sender, add the token under **Devices** to establish a first-use trust record.
+6. Review and revoke trusted devices any time under **Devices**.
+
+Screen capture is only ever started through the operating system's explicit consent flow. This build does not yet start capture.
+
+## Security and privacy
+
+Ncast never silently captures the screen, microphone, or system audio. Discovery data is untrusted. Unauthenticated peers cannot receive screen contents. No hardcoded credentials, ZeroTier addresses, or private keys exist in the repository. See [docs/SECURITY.md](docs/SECURITY.md) and [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+
+## Architecture
+
+A shared Rust protocol core (`ncast-core`, `ncast-security`, `ncast-transport`, `ncast-discovery`) is reused by every platform. The desktop application (`ncast-app`) and the Android JNI bridge (`ncast-android`) sit on top of that core. Platform-specific capture, media, permission, and packaging backends are kept separate. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Documentation
+
+- [Central documentation](docs/DOCUMENTATION.md)
+- [Architecture and diagrams](docs/ARCHITECTURE.md)
+- [Cross-platform architecture](docs/CROSS-PLATFORM-ARCHITECTURE.md)
+- [Installation](docs/INSTALLATION.md)
+- [Interoperability matrix](docs/INTEROPERABILITY-MATRIX.md)
+- [Release engineering](docs/RELEASE-ENGINEERING.md)
+- [Security](docs/SECURITY.md) · [Threat model](docs/THREAT-MODEL.md)
+- [Signing](docs/SIGNING.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Build: Linux](docs/BUILD-LINUX.md) · [Nuxel](docs/BUILD-NUXEL.md) · [Windows](docs/BUILD-WINDOWS.md) · [macOS](docs/BUILD-MACOS.md) · [Android](docs/BUILD-ANDROID.md)
+- [Wire specification](spec/ncast-wire-v1.0.md)
+
+## Building from source
+
+Prerequisites: Rust stable, Python 3.10+, Node 20, and (for the native media path) GStreamer 1.26 with `webrtcbin`/`libnice`.
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-python -m pip install -r requirements-reference.txt
-python -m unittest discover -s tests -v
-(cd reference/tcp-v0.1 && python -m unittest discover -s tests -v)
-python tools/tcp_smoke.py
-node conformance/validate_js.mjs
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
-# Native media sender path self-test:
-cargo run -p ncast-recv -- --selftest
+cargo build --release -p ncast-app
 ```
 
-The TCP smoke test starts independent local processes, pairs with an ephemeral token, casts synthetic 640×360 H.264 and reconnects without a token. `--accept-all` is only for loopback tests.
+Per-platform build instructions are in `docs/BUILD-*.md`.
 
-## Current status and blockers
+## Contributing
 
-The wire protocol, identity/pairing, discovery, transport, IPC and sender encode path compile and are tested. Native two-peer WebRTC receive decode is **blocked in this sandbox** (signaling/ICE/DTLS connect but decoded buffers are not emitted); physical device, LAN/WLAN/ZeroTier, Nuxel capture and browser interop are **NEEDS_OWNER_TEST**. See `docs/STATUS.md`. Do not treat this alpha as a finished MVP.
+Ncast is a small, independent project. Open an issue or pull request; keep the shared protocol interoperable, keep capture permission-gated, and do not introduce mandatory cloud or proprietary casting dependencies.
+
+## License
+
+Ncast is distributed under a proprietary, all-rights-reserved license (`UNLICENSED`). See [LICENSE](LICENSE). Third-party dependencies retain their own licenses; redistributable runtime notices are documented in [docs/RELEASE-ENGINEERING.md](docs/RELEASE-ENGINEERING.md).
+
+## Known limitations
+
+- Screen/microphone capture backends are not yet wired in this cross-platform beta.
+- Native two-peer WebRTC receive decode is blocked in this environment.
+- No Apple Developer ID, Windows Authenticode, or Android release key is configured, so packages are unsigned/development-signed and Gatekeeper/SmartScreen may warn.
+- Android TV is not yet qualified as a separate layout/remote-control target.
+- See [docs/STATUS.md](docs/STATUS.md) and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
