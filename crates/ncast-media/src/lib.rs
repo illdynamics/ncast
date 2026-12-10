@@ -298,10 +298,14 @@ impl Session {
                 .map(|s| s.name().to_string())
                 .unwrap_or_default();
             eprintln!("[media] decoded caps name={name}");
-            let counter = if name.starts_with("audio/") {
-                audio.clone()
-            } else {
-                video.clone()
+            let counter = match name.as_str() {
+                "audio/x-raw" => audio.clone(),
+                "video/x-raw" => video.clone(),
+                _ => {
+                    failed.store(true, Ordering::SeqCst);
+                    *error.lock().unwrap() = Some(format!("unexpected decoded caps: {name}"));
+                    return;
+                }
             };
             if let Err(e) = attach_decoded_sink(&pipeline, pad, counter) {
                 failed.store(true, Ordering::SeqCst);
@@ -351,23 +355,31 @@ fn attach_decoded_sink(
     pad: &gst::Pad,
     counter: Arc<AtomicUsize>,
 ) -> std::result::Result<(), String> {
-    let sink = gst::ElementFactory::make("appsink")
-        .name("appsink0")
+    // Headless qualification only, never the production playback sink.
+    // Unique automatic element names and real decoded-buffer probes avoid
+    // invalid new-sample return values and an undrained appsink queue.
+    let sink = gst::ElementFactory::make("fakesink")
         .build()
         .map_err(|e| e.to_string())?;
-    sink.set_property("emit-signals", true);
     sink.set_property("sync", false);
     sink.set_property("async", false);
-    sink.connect("new-sample", false, move |_values| {
-        counter.fetch_add(1, Ordering::SeqCst);
-        None
-    });
-    pipeline.add(&sink).map_err(|e| e.to_string())?;
-    sink.sync_state_with_parent().map_err(|e| e.to_string())?;
     let sinkpad = sink
         .static_pad("sink")
-        .ok_or_else(|| "appsink has no sink pad".to_string())?;
-    pad.link(&sinkpad).map_err(|e| e.to_string())?;
+        .ok_or_else(|| "qualification sink has no sink pad".to_string())?;
+    sinkpad.add_probe(gst::PadProbeType::BUFFER, move |_pad, _info| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        gst::PadProbeReturn::Ok
+    });
+    pipeline.add(&sink).map_err(|e| e.to_string())?;
+    if let Err(e) = sink.sync_state_with_parent() {
+        let _ = pipeline.remove(&sink);
+        return Err(e.to_string());
+    }
+    if let Err(e) = pad.link(&sinkpad) {
+        let _ = sink.set_state(gst::State::Null);
+        let _ = pipeline.remove(&sink);
+        return Err(e.to_string());
+    }
     Ok(())
 }
 
@@ -506,6 +518,33 @@ mod tests {
         loop_.run();
         pipeline.set_state(gst::State::Null).unwrap();
         counter.load(Ordering::SeqCst)
+    }
+
+    #[test]
+    fn separate_qualification_sinks_consume_audio_and_video() {
+        init().unwrap();
+        let pipeline = gst::parse::launch(
+            "videotestsrc num-buffers=10 ! identity name=video_src \
+             audiotestsrc num-buffers=10 ! identity name=audio_src",
+        )
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+        let video = Arc::new(AtomicUsize::new(0));
+        let audio = Arc::new(AtomicUsize::new(0));
+        for (name, counter) in [("video_src", &video), ("audio_src", &audio)] {
+            let pad = pipeline.by_name(name).unwrap().static_pad("src").unwrap();
+            attach_decoded_sink(&pipeline, &pad, Arc::clone(counter)).unwrap();
+        }
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let message = pipeline.bus().unwrap().timed_pop_filtered(
+            gst::ClockTime::from_seconds(10),
+            &[gst::MessageType::Eos, gst::MessageType::Error],
+        );
+        pipeline.set_state(gst::State::Null).unwrap();
+        assert!(message.is_some_and(|m| matches!(m.view(), gst::MessageView::Eos(..))));
+        assert_eq!(video.load(Ordering::SeqCst), 10);
+        assert_eq!(audio.load(Ordering::SeqCst), 10);
     }
 
     #[test]

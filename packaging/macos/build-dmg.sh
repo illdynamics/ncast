@@ -43,8 +43,9 @@ if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
   codesign --force --options runtime --entitlements packaging/macos/entitlements.plist \
     --sign "$MACOS_SIGNING_IDENTITY" "$APP"
 else
-  codesign --force --deep --sign - "$APP" 2>/dev/null || true
+  codesign --force --deep --sign - "$APP"
 fi
+codesign --verify --deep --strict "$APP"
 
 OUT="$REPO_ROOT/dist"
 mkdir -p "$OUT"

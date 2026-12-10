@@ -24,19 +24,23 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Validate version and tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           V="$(cat VERSION)"
-          INPUT_TAG="${{ github.event.inputs.tag }}"
-          if [ -n "$INPUT_TAG" ]; then
-            REF="$INPUT_TAG"
-          else
-            REF="$GITHUB_REF_NAME"
-          fi
-          if [ "$V" != "$REF" ]; then
-            echo "VERSION file ($V) does not match release tag ($REF)" >&2
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$V" != "$GITHUB_REF_NAME" ]; then
+            echo "Release must run on the matching version tag, not a branch" >&2
             exit 1
           fi
+          if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$GITHUB_REF_NAME" ]; then
+            echo "Dispatch tag does not match checked-out ref" >&2
+            exit 1
+          fi
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$V^{commit}")"
+          git merge-base --is-ancestor HEAD origin/main
           python3 tools/check_version.py
 
   fedora:
@@ -82,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="$(cat VERSION)"
-          gh release create "$V" \
+          gh release create "$V" --verify-tag \
             --title "Ncast $V" \
             --notes "Ncast $V — cross-platform release. See docs/INSTALLATION.md and docs/RELEASE-ENGINEERING.md." \
             dist/*.rpm dist/*.exe dist/*.dmg dist/*.apk \

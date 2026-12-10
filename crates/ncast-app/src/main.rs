@@ -9,23 +9,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
-use ncast_security::{Identity, PairingSecret, PairingToken, TrustStore, TrustedPeer};
+use ncast_security::{Identity, PairingSecret, PairingToken, TrustStore};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn now_unix() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 fn app_home() -> PathBuf {
-    #[cfg(unix)]
-    if let Ok(run) = std::env::var("XDG_RUNTIME_DIR") {
-        return PathBuf::from(run).join("ncast");
+    // Persist identity and trust outside the ephemeral session runtime dir.
+    if let Some(home) = std::env::var_os("NCAST_HOME").filter(|p| !p.is_empty()) {
+        return PathBuf::from(home);
     }
     #[cfg(windows)]
     if let Ok(appdata) = std::env::var("APPDATA") {
@@ -112,23 +104,13 @@ struct NcastApp {
 }
 
 impl NcastApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, ncast_security::SecurityError> {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let home = app_home();
-        let identity = Identity::load_or_create(&home.join("identity.key")).unwrap_or_else(|e| {
-            eprintln!("ncast-app: identity load failed ({e}); generating in-memory identity");
-            Identity::generate()
-        });
-        let store = TrustStore::open(home.join("peers.json")).unwrap_or_else(|e| {
-            eprintln!("ncast-app: trust store load failed: {e}");
-            TrustStore::open(home.join("peers.json.broken")).unwrap_or_else(|_| {
-                // Fresh store if the original cannot be read; never silently reuse corrupt data.
-                std::fs::remove_file(home.join("peers.json.broken")).ok();
-                TrustStore::open(home.join("peers.json")).expect("fresh trust store")
-            })
-        });
+        let identity = Identity::load_or_create(&home.join("identity.key"))?;
+        let store = TrustStore::open(home.join("peers.json"))?;
         let logo = load_logo(cc);
-        Self {
+        Ok(Self {
             home,
             identity,
             store,
@@ -142,7 +124,7 @@ impl NcastApp {
             manual_token: String::new(),
             peer_name: String::new(),
             interfaces: discover_interfaces(),
-        }
+        })
     }
 
     fn push_status(&mut self, msg: impl Into<String>) {
@@ -162,7 +144,7 @@ impl NcastApp {
         let encoded = token.encode();
         self.pairing_secret = Some(secret);
         self.pairing_token = Some(encoded.clone());
-        self.push_status("Pairing token generated. Share it out-of-band with the sender.");
+        self.push_status("Preview token generated. No network listener is running.");
     }
 
     fn pair_with_token(&mut self) {
@@ -172,29 +154,12 @@ impl NcastApp {
             return;
         }
         match PairingToken::parse(token_str) {
-            Ok(token) => {
-                let key = hex::encode(&token.fingerprint[..8]);
-                let peer = TrustedPeer {
-                    name: if self.peer_name.trim().is_empty() {
-                        "paired-sender".to_owned()
-                    } else {
-                        self.peer_name.trim().to_owned()
-                    },
-                    identity_pub: hex::encode(token.fingerprint),
-                    fingerprint: hex::encode(token.fingerprint),
-                    added_at_unix: now_unix(),
-                    revoked: false,
-                };
-                match self.store.upsert(&key, peer) {
-                    Ok(()) => {
-                        self.manual_token.clear();
-                        self.peer_name.clear();
-                        self.push_status(format!(
-                            "Trusted device added (first-use fingerprint {key})."
-                        ));
-                    }
-                    Err(e) => self.push_status(format!("Could not save trusted device: {e}")),
-                }
+            Ok(_) => {
+                self.manual_token.clear();
+                self.peer_name.clear();
+                self.push_status(
+                    "Token format valid. Network authentication is not wired; no trusted device was added.",
+                );
             }
             Err(e) => self.push_status(format!("Invalid pairing token: {e}")),
         }
@@ -362,7 +327,7 @@ impl NcastApp {
 
     fn receive_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Receive");
-        ui.label("Make this device discoverable and generate a single-use pairing token.");
+        ui.label("Pairing token preview only; a network listener is not wired in this build.");
         ui.separator();
 
         egui::Grid::new("recv-grid")
@@ -410,17 +375,17 @@ impl NcastApp {
     fn devices_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Trusted devices");
         ui.label(
-            "Pair a sender using its out-of-band token, and revoke devices you no longer trust.",
+            "Validate a receiver token format, or revoke existing trusted devices.",
         );
         ui.separator();
 
-        ui.label("Pairing token from sender:");
+        ui.label("Pairing token from receiver:");
         ui.text_edit_singleline(&mut self.manual_token);
         ui.horizontal(|ui| {
             ui.label("Display name:");
             ui.text_edit_singleline(&mut self.peer_name);
         });
-        if ui.button("Add trusted device").clicked() {
+        if ui.button("Validate token format").clicked() {
             self.pair_with_token();
         }
 
@@ -498,6 +463,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Ncast",
         options,
-        Box::new(|cc| Ok(Box::new(NcastApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(NcastApp::new(cc)?))),
     )
 }

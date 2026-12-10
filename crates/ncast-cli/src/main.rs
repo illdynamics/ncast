@@ -59,16 +59,17 @@ fn main() {
     let cli = Cli::parse();
     let home = cli
         .home
-        .or_else(|| std::env::var("NCAST_HOME").ok().map(PathBuf::from))
+        .or_else(|| std::env::var_os("NCAST_HOME").filter(|p| !p.is_empty()).map(PathBuf::from))
         .unwrap_or_else(|| {
-            std::env::var("XDG_RUNTIME_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| {
-                    std::env::var("HOME")
-                        .map(PathBuf::from)
-                        .unwrap_or_else(|_| PathBuf::from("/tmp"))
-                })
-                .join("ncast")
+            if let Ok(home) = std::env::var("HOME") {
+                if cfg!(target_os = "macos") {
+                    PathBuf::from(home).join("Library/Application Support/Ncast")
+                } else {
+                    PathBuf::from(home).join(".ncast")
+                }
+            } else {
+                PathBuf::from("ncast-data")
+            }
         });
     let socket = home.join("ncastd.sock");
     if let Err(err) = run(socket, cli.command) {
