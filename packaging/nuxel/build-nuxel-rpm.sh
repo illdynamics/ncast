@@ -14,7 +14,9 @@ TOP="$(mktemp -d)"
 trap 'rm -rf "$TOP"' EXIT
 mkdir -p "$TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 
-git archive --format=tar --prefix="ncast-${VERSION}/" HEAD | gzip -9 > "$TOP/SOURCES/ncast-${VERSION}.tar.gz"
+# `safe.directory` is required when the repository is mounted in a
+# container under a different owner (GitHub Actions docker build).
+git -c safe.directory="$REPO_ROOT" archive --format=tar --prefix="ncast-${VERSION}/" HEAD | gzip -9 > "$TOP/SOURCES/ncast-${VERSION}.tar.gz"
 cp packaging/nuxel/ncast-nuxel.spec "$TOP/SPECS/ncast-nuxel.spec"
 
 rpmbuild \
