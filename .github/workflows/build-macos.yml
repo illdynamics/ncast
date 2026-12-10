@@ -22,7 +22,9 @@ jobs:
           if-no-files-found: error
 
   macos-x86_64:
-    runs-on: macos-13
+    # macos-13 (Intel) runners are retired; cross-compile x86_64 from the
+    # Apple Silicon runner, then verify the final executable architecture.
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

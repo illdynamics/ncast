@@ -27,7 +27,12 @@ jobs:
       - name: Validate version and tag
         run: |
           V="$(cat VERSION)"
-          REF="${GITHUB_REF_NAME:-${{ github.event.inputs.tag }}}"
+          INPUT_TAG="${{ github.event.inputs.tag }}"
+          if [ -n "$INPUT_TAG" ]; then
+            REF="$INPUT_TAG"
+          else
+            REF="$GITHUB_REF_NAME"
+          fi
           if [ "$V" != "$REF" ]; then
             echo "VERSION file ($V) does not match release tag ($REF)" >&2
             exit 1

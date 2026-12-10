@@ -24,6 +24,14 @@ rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 
 cp "target/$TRIPLE/release/ncast-app" "$CONTENTS/MacOS/ncast-app"
+
+# Fail closed if the produced executable is not the requested architecture.
+ACTUAL="$(file -b "$CONTENTS/MacOS/ncast-app")"
+case "$ARCH" in
+  arm64) echo "$ACTUAL" | grep -q "arm64" || { echo "arm64 binary expected: $ACTUAL" >&2; exit 1; } ;;
+  x86_64) echo "$ACTUAL" | grep -q "x86_64" || { echo "x86_64 binary expected: $ACTUAL" >&2; exit 1; } ;;
+esac
+
 cp packaging/macos/Info.plist "$CONTENTS/Info.plist"
 cp packaging/macos/Ncast.icns "$CONTENTS/Resources/Ncast.icns"
 cp LICENSE "$CONTENTS/Resources/LICENSE"
