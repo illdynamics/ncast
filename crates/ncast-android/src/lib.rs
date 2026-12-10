@@ -28,7 +28,10 @@ pub extern "system" fn Java_org_ncast_Native_deviceFingerprint(
     let id = match identity(&mut env, data_dir) {
         Ok(id) => id,
         Err(_) => {
-            let _ = env.throw_new("java/lang/IllegalStateException", "Ncast identity unavailable");
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                "Ncast identity unavailable",
+            );
             return std::ptr::null_mut();
         }
     };
@@ -61,17 +64,15 @@ pub extern "system" fn Java_org_ncast_Native_generatePairingToken(
     let id = match identity(&mut env, data_dir) {
         Ok(id) => id,
         Err(_) => {
-            let _ = env.throw_new("java/lang/IllegalStateException", "Ncast identity unavailable");
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                "Ncast identity unavailable",
+            );
             return std::ptr::null_mut();
         }
     };
     let secret = PairingSecret::generate();
-    let token = PairingToken::new(
-        id.fingerprint(),
-        *secret.secret_bytes(),
-        host,
-        port,
-    );
+    let token = PairingToken::new(id.fingerprint(), *secret.secret_bytes(), host, port);
     match env.new_string(token.encode()) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),

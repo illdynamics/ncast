@@ -1,6 +1,6 @@
 %global appname ncast
 Name:           ncast
-Version:        0.1.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks
 License:        Proprietary
@@ -81,5 +81,8 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
+* Thu Dec 10 2026 Ncast contributors - 0.2.1-1
+- First-cast beta candidate; CI formatting and version synchronization.
+
 * Thu Dec 10 2026 Ncast contributors <net.rvp@gmail.com> - 0.1.0-1
 - First cross-platform release.

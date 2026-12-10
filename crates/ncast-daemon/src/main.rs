@@ -118,7 +118,10 @@ fn handle_connection(mut stream: UnixStream, state: &mut State) -> Result<(), Da
     loop {
         line.clear();
         // Bound allocation before reading untrusted IPC input.
-        let n = reader.by_ref().take((MAX_LINE + 1) as u64).read_line(&mut line)?;
+        let n = reader
+            .by_ref()
+            .take((MAX_LINE + 1) as u64)
+            .read_line(&mut line)?;
         if n == 0 {
             break;
         }

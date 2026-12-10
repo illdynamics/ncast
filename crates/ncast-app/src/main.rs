@@ -374,9 +374,7 @@ impl NcastApp {
 
     fn devices_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Trusted devices");
-        ui.label(
-            "Validate a receiver token format, or revoke existing trusted devices.",
-        );
+        ui.label("Validate a receiver token format, or revoke existing trusted devices.");
         ui.separator();
 
         ui.label("Pairing token from receiver:");

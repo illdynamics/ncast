@@ -149,8 +149,7 @@ impl TrustedPeer {
         {
             return false;
         }
-        VerifyingKey::from_bytes(&public).is_ok()
-            && public_key_fingerprint(&public) == fingerprint
+        VerifyingKey::from_bytes(&public).is_ok() && public_key_fingerprint(&public) == fingerprint
     }
 }
 
@@ -188,7 +187,9 @@ impl TrustStore {
 
     pub fn upsert(&mut self, key: &str, peer: TrustedPeer) -> Result<(), SecurityError> {
         if !peer.has_matching_identity() {
-            return Err(SecurityError::Store("public key/fingerprint mismatch".into()));
+            return Err(SecurityError::Store(
+                "public key/fingerprint mismatch".into(),
+            ));
         }
         let previous = self.peers.insert(key.to_owned(), peer);
         if let Err(error) = self.save() {
@@ -437,7 +438,8 @@ impl PairingToken {
             return Err(SecurityError::BadPairingToken);
         }
         let (host, port) = parse_host_port(&hostport)?;
-        if port == 0 || host.is_empty() || host.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        if port == 0 || host.is_empty() || host.chars().any(|c| c.is_control() || c.is_whitespace())
+        {
             return Err(SecurityError::BadPairingToken);
         }
         Ok(Self {

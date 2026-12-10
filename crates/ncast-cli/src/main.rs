@@ -59,7 +59,11 @@ fn main() {
     let cli = Cli::parse();
     let home = cli
         .home
-        .or_else(|| std::env::var_os("NCAST_HOME").filter(|p| !p.is_empty()).map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("NCAST_HOME")
+                .filter(|p| !p.is_empty())
+                .map(PathBuf::from)
+        })
         .unwrap_or_else(|| {
             if let Ok(home) = std::env::var("HOME") {
                 if cfg!(target_os = "macos") {
