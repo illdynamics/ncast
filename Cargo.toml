@@ -1,3 +1,36 @@
 [workspace]
-members = ["crates/ncast-core"]
 resolver = "2"
+members = [
+    "crates/ncast-core",
+    "crates/ncast-security",
+    "crates/ncast-discovery",
+    "crates/ncast-transport",
+    "crates/ncast-media",
+    "crates/ncast-daemon",
+    "crates/ncast-cli",
+    "crates/ncast-recv",
+]
+
+[workspace.package]
+version = "0.1.0-alpha.0"
+edition = "2021"
+rust-version = "1.70"
+license = "UNLICENSED"
+authors = ["Ncast contributors"]
+repository = "https://github.com/illdynamics/ncast"
+
+[workspace.dependencies]
+ncast-core = { path = "crates/ncast-core", version = "0.1.0-alpha.0" }
+ncast-security = { path = "crates/ncast-security", version = "0.1.0-alpha.0" }
+ncast-discovery = { path = "crates/ncast-discovery", version = "0.1.0-alpha.0" }
+ncast-transport = { path = "crates/ncast-transport", version = "0.1.0-alpha.0" }
+ncast-media = { path = "crates/ncast-media", version = "0.1.0-alpha.0" }
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+rand = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+ciborium = "0.2"
+proptest = "1"

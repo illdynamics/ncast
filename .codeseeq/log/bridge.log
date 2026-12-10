@@ -1,0 +1,141 @@
+[codeseeq-bridge] bridge listening on 127.0.0.1:8080
+INFO:     Started server process [20426]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     127.0.0.1:50319 - "GET /health HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [20426]
+[codeseeq-bridge] bridge listening on 127.0.0.1:8080
+INFO:     Started server process [20558]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     127.0.0.1:50340 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50342 - "GET /health HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=3 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50346 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=5 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50352 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=7 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50356 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=10 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50358 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=13 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50360 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=16 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50363 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=19 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50365 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=22 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50367 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=25 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50370 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=28 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50373 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=31 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50375 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=34 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50383 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=37 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50420 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=39 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50425 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=42 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50432 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=44 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50436 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=46 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50448 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=48 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50450 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=50 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50455 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=52 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50459 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=54 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50464 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=56 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50466 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=58 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50473 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=60 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50506 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=62 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50508 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=65 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50511 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=68 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50513 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=71 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50515 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=73 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50518 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=75 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50520 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=77 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50523 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] structured tool name remapped: 'update_plan' -> 'update_goal'
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=79 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50525 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=81 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50527 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=83 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50529 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=85 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50532 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=87 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50534 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=89 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50539 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=91 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50543 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=93 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50546 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] request model=deepseek@deepseek-v4-pro mapped=deepseek@deepseek-v4-pro thinking=False stream=True messages=95 tools_registered=7 chat_url=https://api.deepseek.com/v1/chat/completions timeout=120.0
+[codeseeq-bridge] registered tool names: ['exec_command', 'write_stdin', 'request_user_input', 'view_image', 'get_goal', 'create_goal', 'update_goal']
+INFO:     127.0.0.1:50549 - "POST /v1/responses HTTP/1.1" 200 OK
+[codeseeq-bridge] deepseek stream connection/idle error: CancelledError("Cancelled via cancel scope 107e51b10 by <Task pending name='Task-474' coro=<RequestResponseCycle.run_asgi() running at /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/uvicorn/protocols/http/httptools_impl.py:422> cb=[set.discard()]>")
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [20558]

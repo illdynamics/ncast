@@ -1,7 +1,12 @@
 [package]
 name = "ncast-core"
-version = "0.1.0-alpha.0"
-edition = "2021"
-rust-version = "1.70"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Ncast control wire codec, message registry, schema validation and session state."
 
 [dependencies]
+
+[dev-dependencies]
+proptest.workspace = true
