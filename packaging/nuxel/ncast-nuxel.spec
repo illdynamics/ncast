@@ -10,6 +10,11 @@ Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc-c++
+BuildRequires:  glib2-devel
+BuildRequires:  gstreamer1-devel
+BuildRequires:  gstreamer1-plugins-base-devel
+BuildRequires:  gstreamer1-plugins-bad-free-devel
+BuildRequires:  pkgconf-pkg-config
 BuildRequires:  make
 BuildRequires:  libX11-devel
 BuildRequires:  libXcursor-devel

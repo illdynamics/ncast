@@ -18,7 +18,9 @@ jobs:
               git rust cargo gcc-c++ make rpm-build \
               libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
               libXi-devel libxkbcommon-devel wayland-devel \
-              mesa-libGL-devel mesa-libEGL-devel
+              mesa-libGL-devel mesa-libEGL-devel \
+              glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel \
+              gstreamer1-plugins-bad-free-devel pkgconf-pkg-config
             packaging/nuxel/build-nuxel-rpm.sh
           '
       - uses: actions/upload-artifact@v4
