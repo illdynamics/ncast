@@ -5,7 +5,7 @@ Feature branch: `cs/ncast-first-cast-v0.2.0`
 Audited base: 44f408abdc0fdb657c319010eaffbeea44a1f87e
 Prepared source commit: c6b635c2229f8d434b7acc6e9a0981063f6be518
 Release repair/version commit: 2df5c6a97c8f8974ef2b2ba8966802cc2144a37a
-Read docs/RELEASE-REPAIR-v0.2.1.md first. VERSION is already v0.2.1; keep it unchanged through qualification and do not bump again. The branch name intentionally remains v0.2.0. No tag or published v0.2.1 release exists at handoff. Inspect latest CI and package-preflight runs; fix any failure and require real media gates before merging/tagging.
+Read docs/RELEASE-REPAIR-v0.2.1.md first, including the green CI evidence and subsequent Ubuntu package-index failure/fallback fix. VERSION is already v0.2.1; keep it unchanged through qualification and do not bump again. The branch name intentionally remains v0.2.0. No tag or published v0.2.1 release exists at handoff. Inspect latest CI and package-preflight runs; fix any failure and require real media gates before merging/tagging.
 Final VERSION and annotated tag: v0.2.1 (exactly; GitHub prerelease).
 Goal: working, installable owner-test beta, not another build-qualified-only release.
 
