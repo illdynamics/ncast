@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Ncast local WebRTC lab</title>
+<style>body{background:#101820;color:#d9faff;font:16px system-ui;margin:2rem}video{width:min(640px,100%);background:#000}button{padding:.7rem 1rem}pre{white-space:pre-wrap}</style>
+<h1>Ncast · local transport lab</h1><p>Generated media only. Both peers run in this page, with no external signaling, authentication or screen capture. Not a receiver for network clients.</p>
+<button id="start">Run local WebRTC probe</button> <button id="stop">Stop</button><br><video id="video" autoplay muted playsinline></video><pre id="status">Idle</pre>
+<script type="module">
+const $=id=>document.getElementById(id);
+let resources=[]; let running=false;
+function cleanup(){for(const f of resources.splice(0).reverse()){try{f()}catch{}} $('video').srcObject=null;running=false;}
+$('stop').onclick=()=>{cleanup();$('status').textContent='Stopped';};
+const golden=Uint8Array.from('4e4353540100000200000000000000030000000000000001a10001'.match(/../g),x=>parseInt(x,16));
+function probeFrame(type){const out=golden.slice();out[7]=type;return out;}
+function validProbe(data,type){const b=new Uint8Array(data), expected=probeFrame(type);return b.length===expected.length&&b.every((v,i)=>v===expected[i]);}
+function ice(a,b){const queued=[];a.onicecandidate=({candidate:c})=>{if(c) {if(b.remoteDescription)b.addIceCandidate(c).catch(console.error);else queued.push(c);}};return async()=>{for(const c of queued.splice(0))await b.addIceCandidate(c);};}
+$('start').onclick=async()=>{
+ if(running)return;running=true;$('status').textContent='Running';window.labResult=null;
+ try {
+  const a=new RTCPeerConnection({iceServers:[]}), b=new RTCPeerConnection({iceServers:[]});resources.push(()=>a.close(),()=>b.close());
+  const flushA=ice(a,b),flushB=ice(b,a);
+  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;const ctx=canvas.getContext('2d');let n=0;
+  const paint=()=>{ctx.fillStyle='#103039';ctx.fillRect(0,0,640,360);ctx.fillStyle='#67e8f9';ctx.fillRect(n++%520,60,120,120);ctx.font='30px sans-serif';ctx.fillText('NCAST '+n,20,280);};paint();const timer=setInterval(paint,33);resources.push(()=>clearInterval(timer));
+  const stream=canvas.captureStream(30);resources.push(()=>stream.getTracks().forEach(t=>t.stop()));
+  const ac=new AudioContext(), oscillator=ac.createOscillator(), gain=ac.createGain(), dest=ac.createMediaStreamDestination();gain.gain.value=.05;oscillator.frequency.value=440;oscillator.connect(gain).connect(dest);oscillator.start();resources.push(()=>{oscillator.stop();dest.stream.getTracks().forEach(t=>t.stop());ac.close();});await ac.resume();
+  const v=a.addTransceiver(stream.getVideoTracks()[0],{direction:'sendonly'});const audio=a.addTransceiver(dest.stream.getAudioTracks()[0],{direction:'sendonly'});
+  const vc=RTCRtpSender.getCapabilities('video').codecs;const h264=vc.filter(c=>c.mimeType.toLowerCase()==='video/h264'&&(c.sdpFmtpLine||'').includes('profile-level-id=42e0'));const vp8=vc.filter(c=>c.mimeType.toLowerCase()==='video/vp8');if(h264.length)v.setCodecPreferences(h264);else if(vp8.length)v.setCodecPreferences(vp8);else throw Error('No baseline video codec');
+  const opus=RTCRtpSender.getCapabilities('audio').codecs.filter(c=>c.mimeType.toLowerCase()==='audio/opus');if(!opus.length)throw Error('No Opus');audio.setCodecPreferences(opus);
+  const incoming=new MediaStream();$('video').srcObject=incoming;b.ontrack=e=>{incoming.addTrack(e.track);$('video').play().catch(console.error);};
+  const dc=a.createDataChannel('ncast.control.v1',{ordered:true});dc.binaryType='arraybuffer';let ping=false;
+  b.ondatachannel=e=>{const c=e.channel;c.binaryType='arraybuffer';c.onmessage=m=>{if(c.label==='ncast.control.v1'&&validProbe(m.data,2))c.send(probeFrame(3));};};
+  dc.onopen=()=>dc.send(probeFrame(2));dc.onmessage=e=>{ping=validProbe(e.data,3);};
+  await a.setLocalDescription(await a.createOffer());await b.setRemoteDescription(a.localDescription);await flushA();await b.setLocalDescription(await b.createAnswer());await a.setRemoteDescription(b.localDescription);await flushB();
+  const deadline=performance.now()+12000;
+  while(running&&performance.now()<deadline){await new Promise(r=>setTimeout(r,200));const stats=await b.getStats();let frames=0,audioPackets=0,videoCodec='',audioCodec='';for(const s of stats.values()){if(s.type==='inbound-rtp'&&s.kind==='video'){frames=s.framesDecoded||0;videoCodec=stats.get(s.codecId)?.mimeType||'';}if(s.type==='inbound-rtp'&&s.kind==='audio'){audioPackets=s.packetsReceived||0;audioCodec=stats.get(s.codecId)?.mimeType||'';}}
+   if(ping&&frames>=30&&audioPackets>=20&&$('video').videoWidth===640){window.labResult={ok:true,frames,audioPackets,videoCodec,audioCodec,control:'golden PING/PONG',ice:b.iceConnectionState};$('status').textContent=JSON.stringify(window.labResult,null,2);return;}}
+  if(running)throw Error('Timed out waiting for actual decoded frames, Opus packets and control response');
+ } catch(e){window.labResult={ok:false,error:String(e)};$('status').textContent=JSON.stringify(window.labResult);cleanup();}
+};
+window.addEventListener('pagehide',cleanup);
+</script>

@@ -1,0 +1,12 @@
+/target/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+received.ts
+cast.ts
+*.pem
+peers.json
+.env
+/test-results/
+/playwright-report/
