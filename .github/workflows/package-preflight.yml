@@ -1,0 +1,50 @@
+name: Ncast package preflight
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cs/ncast-first-cast-v0.2.0
+    paths:
+      - VERSION
+      - Cargo.toml
+      - Cargo.lock
+      - 'crates/**'
+      - 'android/**'
+      - 'packaging/**'
+      - '.github/workflows/**'
+      - 'tools/check_version.py'
+permissions:
+  contents: read
+concurrency:
+  group: package-preflight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualification:
+    uses: ./.github/workflows/ci.yml
+  fedora:
+    needs: qualification
+    uses: ./.github/workflows/build-fedora.yml
+  nuxel:
+    needs: qualification
+    uses: ./.github/workflows/build-nuxel.yml
+  windows:
+    needs: qualification
+    uses: ./.github/workflows/build-windows.yml
+  macos:
+    needs: qualification
+    uses: ./.github/workflows/build-macos.yml
+  android:
+    needs: qualification
+    uses: ./.github/workflows/build-android.yml
+  verify:
+    needs: [fedora, nuxel, windows, macos, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ncast-*
+          merge-multiple: true
+          path: dist
+      - run: python3 tools/release_manifest.py "$(cat VERSION)" dist
+      - run: cd dist && sha256sum --strict -c SHA256SUMS
