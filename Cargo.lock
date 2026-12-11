@@ -2621,7 +2621,9 @@ dependencies = [
  "image",
  "ncast-core",
  "ncast-discovery",
+ "ncast-media",
  "ncast-security",
+ "ncast-session",
  "serde_json",
 ]
 
@@ -2691,8 +2693,13 @@ name = "ncast-recv"
 version = "0.2.1"
 dependencies = [
  "clap",
+ "hex",
  "ncast-core",
+ "ncast-discovery",
  "ncast-media",
+ "ncast-security",
+ "ncast-session",
+ "serde_json",
  "thiserror 1.0.69",
 ]
 
@@ -2706,6 +2713,36 @@ dependencies = [
  "libc",
  "ncast-core",
  "proptest",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "ncast-send"
+version = "0.2.1"
+dependencies = [
+ "clap",
+ "hex",
+ "ncast-core",
+ "ncast-discovery",
+ "ncast-media",
+ "ncast-security",
+ "ncast-session",
+ "serde_json",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "ncast-session"
+version = "0.2.1"
+dependencies = [
+ "hex",
+ "ncast-core",
+ "ncast-media",
+ "ncast-security",
  "rand 0.8.8",
  "serde",
  "serde_json",

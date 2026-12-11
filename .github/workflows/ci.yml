@@ -45,10 +45,14 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Install GStreamer and GUI build dependencies
-        run: bash tools/install-ci-deps.sh libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good libgstreamer-plugins-extra1.0-dev libgstreamer-plugins-bad1.0-dev libnice-dev libxkbcommon-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libwayland-dev
+        run: bash tools/install-ci-deps.sh libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good libgstreamer-plugins-extra1.0-dev libgstreamer-plugins-bad1.0-dev libnice-dev libxkbcommon-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libwayland-dev gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice gstreamer1.0-tools gstreamer1.0-libav
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Native authenticated sender/receiver interop (independent processes)
+        run: |
+          cargo build --locked -p ncast-recv -p ncast-send
+          python3 tools/native_interop.py
 
   browser-lab:
     runs-on: ubuntu-latest

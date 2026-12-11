@@ -14,7 +14,7 @@ use std::os::unix::fs::OpenOptionsExt;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const TRANSCRIPT_DOMAIN: &str = "ncast/transcript/v1";
 pub const PAIRING_DOMAIN: &str = "ncast/v1/pair";
@@ -226,6 +226,51 @@ impl TrustStore {
     pub fn keys(&self) -> impl Iterator<Item = &String> {
         self.peers.keys()
     }
+
+    /// Look up a non-revoked, internally consistent trust record by full
+    /// Ed25519 public key.
+    pub fn get_by_public_key(&self, public_key: &[u8; IDENTITY_KEY_LEN]) -> Option<&TrustedPeer> {
+        let fingerprint = fingerprint_hex(public_key);
+        let identity = hex::encode(public_key);
+        self.peers.values().find(|peer| {
+            !peer.revoked
+                && peer.fingerprint == fingerprint
+                && peer.identity_pub == identity
+                && peer.has_matching_identity()
+        })
+    }
+
+    pub fn is_trusted(&self, public_key: &[u8; IDENTITY_KEY_LEN]) -> bool {
+        self.get_by_public_key(public_key).is_some()
+    }
+
+    /// Look up a non-revoked, internally consistent record by fingerprint hex.
+    pub fn get_by_fingerprint(&self, fingerprint: &str) -> Option<&TrustedPeer> {
+        self.peers.values().find(|peer| {
+            !peer.revoked && peer.fingerprint == fingerprint && peer.has_matching_identity()
+        })
+    }
+
+    /// Insert a trust record whose key is the full fingerprint. This is the
+    /// canonical form used by authenticated network sessions.
+    pub fn trust_identity(
+        &mut self,
+        name: &str,
+        public_key: &[u8; IDENTITY_KEY_LEN],
+    ) -> Result<(), SecurityError> {
+        let key = fingerprint_hex(public_key);
+        let peer = TrustedPeer {
+            name: name.to_owned(),
+            identity_pub: hex::encode(public_key),
+            fingerprint: key.clone(),
+            added_at_unix: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            revoked: false,
+        };
+        self.upsert(&key, peer)
+    }
 }
 
 #[cfg_attr(not(unix), allow(unused_variables))]
@@ -332,6 +377,26 @@ fn pairing_message(
     msg
 }
 
+/// Compute the single-use pairing proof a sender presents to a receiver.
+/// The proof binds the receiver's fresh challenge nonce and both identities.
+pub fn compute_pairing_proof(
+    secret: &[u8; 32],
+    nonce_receiver: &[u8; 32],
+    identity_receiver: &[u8; 32],
+    identity_sender: &[u8; 32],
+) -> [u8; 32] {
+    let mut mac = HmacSha256::new_from_slice(secret).expect("valid HMAC key");
+    mac.update(&pairing_message(
+        nonce_receiver,
+        identity_receiver,
+        identity_sender,
+    ));
+    let bytes = mac.finalize().into_bytes();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&bytes);
+    out
+}
+
 #[cfg(test)]
 fn pairing_proof(
     secret: &[u8; 32],
@@ -339,13 +404,65 @@ fn pairing_proof(
     identity_receiver: &[u8; 32],
     identity_sender: &[u8; 32],
 ) -> Vec<u8> {
-    let mut mac = HmacSha256::new_from_slice(secret).expect("valid HMAC key");
-    mac.update(&pairing_message(
-        nonce_receiver,
-        identity_receiver,
-        identity_sender,
-    ));
-    mac.finalize().into_bytes().to_vec()
+    compute_pairing_proof(secret, nonce_receiver, identity_receiver, identity_sender).to_vec()
+}
+
+/// Verify a detached Ed25519 signature against an explicit public key.
+pub fn verify_signature(
+    public_key: &[u8; IDENTITY_KEY_LEN],
+    message: &[u8],
+    signature: &[u8; SIGNATURE_LEN],
+) -> Result<(), SecurityError> {
+    let verifying = VerifyingKey::from_bytes(public_key)
+        .map_err(|e| SecurityError::InvalidKey(e.to_string()))?;
+    let signature = Signature::from_bytes(signature);
+    verifying
+        .verify_strict(message, &signature)
+        .map_err(|_| SecurityError::BadSignature)
+}
+
+/// Lowercase hex SHA-256 fingerprint of an Ed25519 public key.
+pub fn fingerprint_hex(public_key: &[u8; IDENTITY_KEY_LEN]) -> String {
+    hex::encode(public_key_fingerprint(public_key))
+}
+
+/// Decode a 32-byte Ed25519 public key from hex.
+pub fn decode_public_key(value: &str) -> Result<[u8; IDENTITY_KEY_LEN], SecurityError> {
+    let bytes = hex::decode(value)?;
+    let mut out = [0u8; IDENTITY_KEY_LEN];
+    if bytes.len() != IDENTITY_KEY_LEN {
+        return Err(SecurityError::InvalidKey(
+            "public key must be 32 bytes".into(),
+        ));
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
+}
+
+/// Decode a hex-encoded fingerprint.
+pub fn decode_fingerprint(value: &str) -> Result<[u8; 32], SecurityError> {
+    let bytes = hex::decode(value)?;
+    let mut out = [0u8; 32];
+    if bytes.len() != 32 {
+        return Err(SecurityError::InvalidKey(
+            "fingerprint must be 32 bytes".into(),
+        ));
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
+}
+
+/// Decode a detached signature from hex.
+pub fn decode_signature(value: &str) -> Result<[u8; SIGNATURE_LEN], SecurityError> {
+    let bytes = hex::decode(value)?;
+    let mut out = [0u8; SIGNATURE_LEN];
+    if bytes.len() != SIGNATURE_LEN {
+        return Err(SecurityError::InvalidKey(
+            "signature must be 64 bytes".into(),
+        ));
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
 }
 
 /// SHA-256 fingerprint of a raw Ed25519 public key.

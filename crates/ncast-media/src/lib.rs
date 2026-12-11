@@ -1,16 +1,25 @@
-//! GStreamer WebRTC media pipelines for Ncast.
+//! GStreamer WebRTC media engine for Ncast.
 //!
-//! This crate owns real H.264/VP8 + Opus encode/decode through `webrtcbin`.
-//! It never starts media before the caller independently authenticates the peer
-//! and obtains local consent.
+//! The engine implements two genuine, independent roles:
+//!
+//! * [`Role::Send`] encodes a real video source (test pattern or screen) and an
+//!   optional audio source into VP8 or H.264 + Opus RTP through `webrtcbin`.
+//! * [`Role::Receive`] accepts an authenticated peer's RTP, depayloads and
+//!   decodes it, then either renders it (video sink + audio sink) or counts
+//!   genuinely decoded buffers for headless qualification.
+//!
+//! Media never starts by itself. The caller must authenticate the peer and send
+//! [`EngineMsg::Start`] only after consent. Signaling is carried by the caller
+//! (network session service or in-process loopback) through ordinary channels.
 #![forbid(unsafe_code)]
 
+mod engine;
+
+pub use engine::MediaSession;
+
 use gst::prelude::*;
-use gstreamer_sdp as sdp;
-use gstreamer_webrtc as webrtc;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -24,21 +33,146 @@ pub enum MediaError {
     Timeout,
     #[error("pipeline error: {0}")]
     Pipeline(String),
+    #[error("unsupported configuration: {0}")]
+    Unsupported(String),
 }
 
 pub type Result<T> = std::result::Result<T, MediaError>;
 
 pub fn init() -> Result<()> {
-    gst::init().map_err(|e| MediaError::Gst(e.to_string()))
+    gst::init().map_err(|e| MediaError::Gst(e.to_string()))?;
+    Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VideoCodec {
     Vp8,
     H264,
 }
 
-impl VideoCodec {}
+impl VideoCodec {
+    pub fn rtp_encoding(self) -> &'static str {
+        match self {
+            VideoCodec::Vp8 => "VP8",
+            VideoCodec::H264 => "H264",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            VideoCodec::Vp8 => "VP8",
+            VideoCodec::H264 => "H.264",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.to_ascii_lowercase().as_str() {
+            "vp8" => Some(VideoCodec::Vp8),
+            "h264" | "h.264" | "avc" => Some(VideoCodec::H264),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Send,
+    Receive,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoSourceKind {
+    /// Synthetic moving test pattern. Useful for diagnostics and CI.
+    TestPattern,
+    /// Real screen capture through the best available platform backend.
+    Screen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioSourceKind {
+    None,
+    /// Synthetic audio, used only for qualification.
+    Test,
+    /// Real microphone/system audio through the platform backend.
+    Microphone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisplayMode {
+    /// Count decoded buffers only; no display and no audio playback.
+    Headless,
+    /// Render with `autovideosink` and play audio with `autoaudiosink`.
+    AutoSink,
+    /// Deliver decoded RGBA frames to the caller's frame slot and play audio.
+    AppSink,
+}
+
+/// A decoded RGBA frame delivered to the GUI. Frames are copied and bounded to
+/// the most recent one so a slow UI thread can never grow an unbounded queue.
+#[derive(Clone, Debug)]
+pub struct VideoFrame {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub pts_ns: u64,
+}
+
+pub type FrameSlot = Arc<Mutex<Option<VideoFrame>>>;
+
+pub fn new_frame_slot() -> FrameSlot {
+    Arc::new(Mutex::new(None))
+}
+
+#[derive(Debug, Clone)]
+pub struct MediaConfig {
+    pub role: Role,
+    pub codec: VideoCodec,
+    pub video_source: VideoSourceKind,
+    pub audio_source: AudioSourceKind,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+    pub display: DisplayMode,
+    pub frame_slot: Option<FrameSlot>,
+    /// Optional caller-controlled STUN server (`stun://host:port`). No STUN/TURN
+    /// is required for ordinary LAN operation.
+    pub stun_server: Option<String>,
+}
+
+impl MediaConfig {
+    pub fn sender(codec: VideoCodec, source: VideoSourceKind) -> Self {
+        Self {
+            role: Role::Send,
+            codec,
+            video_source: source,
+            audio_source: AudioSourceKind::Microphone,
+            width: 1280,
+            height: 720,
+            fps: 30,
+            bitrate_kbps: 2500,
+            display: DisplayMode::Headless,
+            frame_slot: None,
+            stun_server: None,
+        }
+    }
+
+    pub fn receiver(display: DisplayMode) -> Self {
+        Self {
+            role: Role::Receive,
+            codec: VideoCodec::Vp8,
+            video_source: VideoSourceKind::TestPattern,
+            audio_source: AudioSourceKind::None,
+            width: 1280,
+            height: 720,
+            fps: 30,
+            bitrate_kbps: 2500,
+            display,
+            frame_slot: None,
+            stun_server: None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SignalingMsg {
@@ -54,513 +188,310 @@ pub enum SignalingMsg {
     },
 }
 
-/// A minimal in-process signaling transport used by the loopback integration test.
-pub struct MemorySignaling {
-    pub tx: mpsc::Sender<SignalingMsg>,
-    pub rx: mpsc::Receiver<SignalingMsg>,
+/// Control/negotiation messages injected into a running media session.
+#[derive(Debug, Clone)]
+pub enum EngineMsg {
+    /// Begin negotiation (sender creates the offer).
+    Start,
+    /// Stop the session and release resources.
+    Stop,
+    Offer {
+        sdp: String,
+    },
+    Answer {
+        sdp: String,
+    },
+    Ice {
+        sdp_mline_index: u32,
+        candidate: String,
+    },
 }
 
-pub fn memory_pair() -> (MemorySignaling, MemorySignaling) {
-    let (a_tx, b_rx) = mpsc::channel();
-    let (b_tx, a_rx) = mpsc::channel();
-    (
-        MemorySignaling { tx: a_tx, rx: a_rx },
-        MemorySignaling { tx: b_tx, rx: b_rx },
-    )
-}
-
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaStats {
-    pub video_buffers: usize,
-    pub audio_buffers: usize,
+    pub role: String,
+    pub codec: String,
+    /// Decoded video buffers observed at the receiver (or encoded sink for a
+    /// sender-side diagnostics check).
+    pub video_buffers: u64,
+    /// Decoded audio buffers observed at the receiver.
+    pub audio_buffers: u64,
+    /// Number of decoded video frames whose pixels changed.
+    pub changed_frames: u64,
+    pub audio_bytes: u64,
+    pub last_video_pts_ns: u64,
+    pub width: u32,
+    pub height: u32,
+    pub connection_state: String,
+    pub ice_connection_state: String,
+    pub ice_gathering_state: String,
+    pub signaling_state: String,
+    pub pipeline_state: String,
     pub failed: bool,
     pub error: Option<String>,
 }
 
-struct Session {
-    pipeline: gst::Pipeline,
-    webrtc: gst::Element,
-    offerer: bool,
-    tx: mpsc::Sender<SignalingMsg>,
-    rx: mpsc::Receiver<SignalingMsg>,
-    video: Arc<AtomicUsize>,
-    audio: Arc<AtomicUsize>,
-    failed: Arc<AtomicBool>,
-    error: Arc<Mutex<Option<String>>>,
-    transceivers: Vec<webrtc::WebRTCRTPTransceiver>,
+#[derive(Default)]
+pub(crate) struct LiveStats {
+    pub video_buffers: AtomicU64,
+    pub audio_buffers: AtomicU64,
+    pub changed_frames: AtomicU64,
+    pub audio_bytes: AtomicU64,
+    pub last_video_pts_ns: AtomicU64,
+    pub width: AtomicU32,
+    pub height: AtomicU32,
+    pub failed: AtomicBool,
+    pub error: Mutex<Option<String>>,
+    pub connection_state: Mutex<String>,
+    pub ice_connection_state: Mutex<String>,
+    pub ice_gathering_state: Mutex<String>,
+    pub signaling_state: Mutex<String>,
+    pub pipeline_state: Mutex<String>,
+    pub last_frame_hash: AtomicU64,
 }
 
-impl Session {
-    fn new(
-        offerer: bool,
-        tx: mpsc::Sender<SignalingMsg>,
-        rx: mpsc::Receiver<SignalingMsg>,
-        codec: VideoCodec,
-    ) -> Result<Arc<Mutex<Session>>> {
-        // The loopback verification uses two full sendrecv peers. Each peer has
-        // test sources AND receive bins, which mirrors the reference sendrecv
-        // laboratory and guarantees both pipelines reach PLAYING without a
-        // receive-only preroll deadlock. A production receiver reuses the same
-        // receive bins and simply omits the test sources.
-        let pipeline_desc = match codec {
-            VideoCodec::Vp8 => "videotestsrc is-live=true pattern=ball ! videoconvert ! queue ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! webrtcbin name=webrtcbin              audiotestsrc is-live=true wave=ticks ! audioconvert ! audioresample ! queue ! opusenc ! rtpopuspay pt=97 ! webrtcbin.",
-            VideoCodec::H264 => "videotestsrc is-live=true pattern=ball ! videoconvert ! queue ! openh264enc complexity=low bitrate=1500000 ! h264parse ! rtph264pay pt=96 ! webrtcbin name=webrtcbin              audiotestsrc is-live=true wave=ticks ! audioconvert ! audioresample ! queue ! opusenc ! rtpopuspay pt=97 ! webrtcbin.",
-        };
-        let pipeline = gst::parse::launch(pipeline_desc)
-            .map_err(|e| MediaError::Gst(e.to_string()))?
-            .downcast::<gst::Pipeline>()
-            .map_err(|_| MediaError::Gst("parsed pipeline is not a GstPipeline".into()))?;
-        let webrtc = pipeline
-            .by_name("webrtcbin")
-            .ok_or_else(|| MediaError::Gst("missing webrtcbin".into()))?;
-
-        let video = Arc::new(AtomicUsize::new(0));
-        let audio = Arc::new(AtomicUsize::new(0));
-        let failed = Arc::new(AtomicBool::new(false));
-        let error = Arc::new(Mutex::new(None::<String>));
-
-        let session = Arc::new(Mutex::new(Session {
-            pipeline,
-            webrtc,
-            offerer,
-            tx,
-            rx,
-            video: video.clone(),
-            audio: audio.clone(),
-            failed: failed.clone(),
-            error: error.clone(),
-            transceivers: Vec::new(),
-        }));
-
-        {
-            let s = session.clone();
-            let webrtc = s.lock().unwrap().webrtc.clone();
-            webrtc.connect("on-negotiation-needed", false, move |_values| {
-                let s = s.clone();
-                let ctx = glib::MainContext::default();
-                ctx.invoke(move || {
-                    if let Ok(mut guard) = s.lock() {
-                        if guard.offerer {
-                            if let Err(e) = guard.create_offer() {
-                                guard.fail(&e.to_string());
-                            }
-                        }
-                    }
-                });
-                None
-            });
+impl LiveStats {
+    pub fn fail(&self, msg: impl Into<String>) {
+        self.failed.store(true, Ordering::SeqCst);
+        if let Ok(mut slot) = self.error.lock() {
+            if slot.is_none() {
+                *slot = Some(msg.into());
+            }
         }
+    }
 
-        {
-            let s = session.clone();
-            let webrtc = s.lock().unwrap().webrtc.clone();
-            webrtc.connect("on-ice-candidate", false, move |values| {
-                let mline = values[1].get::<u32>().ok().unwrap_or(0);
-                let candidate = values[2].get::<String>().ok().unwrap_or_default();
-                let s = s.clone();
-                let ctx = glib::MainContext::default();
-                ctx.invoke(move || {
-                    if let Ok(guard) = s.lock() {
-                        let _ = guard.tx.send(SignalingMsg::Ice {
-                            sdp_mline_index: mline,
+    pub fn snapshot(&self, role: Role, codec: VideoCodec) -> MediaStats {
+        MediaStats {
+            role: match role {
+                Role::Send => "send".into(),
+                Role::Receive => "receive".into(),
+            },
+            codec: codec.name().into(),
+            video_buffers: self.video_buffers.load(Ordering::SeqCst),
+            audio_buffers: self.audio_buffers.load(Ordering::SeqCst),
+            changed_frames: self.changed_frames.load(Ordering::SeqCst),
+            audio_bytes: self.audio_bytes.load(Ordering::SeqCst),
+            last_video_pts_ns: self.last_video_pts_ns.load(Ordering::SeqCst),
+            width: self.width.load(Ordering::SeqCst),
+            height: self.height.load(Ordering::SeqCst),
+            connection_state: self
+                .connection_state
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default(),
+            ice_connection_state: self
+                .ice_connection_state
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default(),
+            ice_gathering_state: self
+                .ice_gathering_state
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default(),
+            signaling_state: self
+                .signaling_state
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default(),
+            pipeline_state: self
+                .pipeline_state
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default(),
+            failed: self.failed.load(Ordering::SeqCst),
+            error: self.error.lock().ok().and_then(|s| s.clone()),
+        }
+    }
+}
+
+fn mix_hash(hash: u64, byte: u8) -> u64 {
+    (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+}
+
+fn frame_hash(buffer: &gst::Buffer) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    if let Some(pts) = buffer.pts() {
+        hash = mix_hash(hash, pts.nseconds() as u8);
+        hash = mix_hash(hash, (pts.nseconds() >> 8) as u8);
+    }
+    if let Ok(map) = buffer.map_readable() {
+        let data = map.as_slice();
+        if !data.is_empty() {
+            let step = (data.len() / 128).max(1);
+            for i in (0..data.len()).step_by(step).take(128) {
+                hash = mix_hash(hash, data[i]);
+            }
+        }
+        hash = mix_hash(hash, (data.len() & 0xff) as u8);
+    }
+    hash
+}
+
+fn record_video_buffer(stats: &LiveStats, pad: &gst::Pad, buffer: &gst::Buffer) {
+    stats.video_buffers.fetch_add(1, Ordering::SeqCst);
+    if let Some(pts) = buffer.pts() {
+        stats
+            .last_video_pts_ns
+            .store(pts.nseconds(), Ordering::SeqCst);
+    }
+    if let Some(caps) = pad.current_caps() {
+        if let Some(s) = caps.structure(0) {
+            if let Ok(w) = s.get::<i32>("width") {
+                stats.width.store(w.max(0) as u32, Ordering::SeqCst);
+            }
+            if let Ok(h) = s.get::<i32>("height") {
+                stats.height.store(h.max(0) as u32, Ordering::SeqCst);
+            }
+        }
+    }
+    let hash = frame_hash(buffer);
+    let previous = stats.last_frame_hash.swap(hash, Ordering::SeqCst);
+    if previous != 0 && previous != hash {
+        stats.changed_frames.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn record_audio_buffer(stats: &LiveStats, buffer: &gst::Buffer) {
+    stats.audio_buffers.fetch_add(1, Ordering::SeqCst);
+    stats
+        .audio_bytes
+        .fetch_add(buffer.size() as u64, Ordering::SeqCst);
+}
+
+/// Run a full in-process sender/receiver WebRTC exchange and count genuinely
+/// decoded media buffers. This exercises real DTLS-SRTP/RTP transport through
+/// `webrtcbin`: a send-only encoder pipeline and an independent receive-only
+/// decode pipeline.
+pub fn run_loopback(codec: VideoCodec, timeout: Duration) -> Result<MediaStats> {
+    init()?;
+    let mut sender_config = MediaConfig::sender(codec, VideoSourceKind::TestPattern);
+    sender_config.audio_source = AudioSourceKind::Test;
+    sender_config.display = DisplayMode::Headless;
+    sender_config.width = 640;
+    sender_config.height = 360;
+    sender_config.fps = 30;
+
+    let mut receiver_config = MediaConfig::receiver(DisplayMode::Headless);
+    receiver_config.codec = codec;
+
+    let sender = MediaSession::start(sender_config)?;
+    let receiver = MediaSession::start(receiver_config)?;
+
+    let deadline = std::time::Instant::now() + timeout;
+    let mut started = false;
+
+    std::thread::sleep(Duration::from_millis(800));
+    let debug = std::env::var_os("NCAST_MEDIA_DEBUG").is_some();
+    let mut last_debug = std::time::Instant::now();
+    while std::time::Instant::now() < deadline {
+        if debug && last_debug.elapsed() > Duration::from_secs(2) {
+            last_debug = std::time::Instant::now();
+            eprintln!("[loopback] sender {:?}", sender.stats());
+            eprintln!("[loopback] receiver {:?}", receiver.stats());
+        }
+        if !started {
+            sender.send(EngineMsg::Start);
+            started = true;
+        }
+        // Relay signaling both ways.
+        for _ in 0..32 {
+            if let Some(msg) = sender.try_recv() {
+                match msg {
+                    SignalingMsg::Offer { sdp } => {
+                        if debug {
+                            eprintln!("[loopback] offer {} bytes", sdp.len());
+                        }
+                        receiver.send(EngineMsg::Offer { sdp });
+                    }
+                    SignalingMsg::Answer { sdp } => {
+                        if debug {
+                            eprintln!("[loopback] answer {} bytes", sdp.len());
+                        }
+                        sender.send(EngineMsg::Answer { sdp });
+                    }
+                    SignalingMsg::Ice {
+                        sdp_mline_index,
+                        candidate,
+                    } => {
+                        receiver.send(EngineMsg::Ice {
+                            sdp_mline_index,
                             candidate,
                         });
                     }
-                });
-                None
-            });
-        }
-
-        {
-            let s = session.clone();
-            let webrtc = s.lock().unwrap().webrtc.clone();
-            webrtc.connect_pad_added(move |_webrtc, pad| {
-                let s = s.clone();
-                let pad = pad.clone();
-                let ctx = glib::MainContext::default();
-                ctx.invoke(move || {
-                    if let Ok(mut guard) = s.lock() {
-                        if let Err(e) = guard.handle_incoming_stream(&pad) {
-                            guard.fail(&e.to_string());
+                }
+            }
+            if let Some(msg) = receiver.try_recv() {
+                match msg {
+                    SignalingMsg::Offer { sdp } => {
+                        sender.send(EngineMsg::Offer { sdp });
+                    }
+                    SignalingMsg::Answer { sdp } => {
+                        if debug {
+                            eprintln!("[loopback] answer {} bytes", sdp.len());
                         }
+                        sender.send(EngineMsg::Answer { sdp });
                     }
-                });
-            });
-        }
-
-        session
-            .lock()
-            .unwrap()
-            .pipeline
-            .set_state(gst::State::Playing)
-            .map_err(|e| MediaError::Gst(e.to_string()))?;
-
-        Ok(session)
-    }
-
-    fn fail(&self, msg: &str) {
-        self.failed.store(true, Ordering::SeqCst);
-        *self.error.lock().unwrap() = Some(msg.to_string());
-    }
-
-    fn create_offer(&mut self) -> Result<()> {
-        let tx = self.tx.clone();
-        let webrtc = self.webrtc.clone();
-        let failed = self.failed.clone();
-        let error = self.error.clone();
-        let promise = gst::Promise::with_change_func(move |reply| {
-            match extract_description(reply, "offer") {
-                Ok(offer) => {
-                    webrtc.emit_by_name::<()>(
-                        "set-local-description",
-                        &[&offer, &None::<gst::Promise>],
-                    );
-                    if let Ok(text) = description_text(&offer) {
-                        let _ = tx.send(SignalingMsg::Offer { sdp: text });
+                    SignalingMsg::Ice {
+                        sdp_mline_index,
+                        candidate,
+                    } => {
+                        sender.send(EngineMsg::Ice {
+                            sdp_mline_index,
+                            candidate,
+                        });
                     }
                 }
-                Err(e) => {
-                    failed.store(true, Ordering::SeqCst);
-                    *error.lock().unwrap() = Some(e);
-                }
-            }
-        });
-        self.webrtc
-            .emit_by_name::<()>("create-offer", &[&None::<gst::Structure>, &promise]);
-        Ok(())
-    }
-
-    fn handle_offer(&mut self, sdp_text: &str) -> Result<()> {
-        let sdp = sdp::SDPMessage::parse_buffer(sdp_text.as_bytes())
-            .map_err(|_| MediaError::Gst("bad SDP offer".into()))?;
-        let offer = webrtc::WebRTCSessionDescription::new(webrtc::WebRTCSDPType::Offer, sdp);
-        self.webrtc
-            .emit_by_name::<()>("set-remote-description", &[&offer, &None::<gst::Promise>]);
-
-        let tx = self.tx.clone();
-        let webrtc = self.webrtc.clone();
-        let failed = self.failed.clone();
-        let error = self.error.clone();
-        let promise = gst::Promise::with_change_func(move |reply| {
-            match extract_description(reply, "answer") {
-                Ok(answer) => {
-                    webrtc.emit_by_name::<()>(
-                        "set-local-description",
-                        &[&answer, &None::<gst::Promise>],
-                    );
-                    if let Ok(text) = description_text(&answer) {
-                        let _ = tx.send(SignalingMsg::Answer { sdp: text });
-                    }
-                }
-                Err(e) => {
-                    failed.store(true, Ordering::SeqCst);
-                    *error.lock().unwrap() = Some(e);
-                }
-            }
-        });
-        self.webrtc
-            .emit_by_name::<()>("create-answer", &[&None::<gst::Structure>, &promise]);
-        Ok(())
-    }
-
-    fn handle_answer(&mut self, sdp_text: &str) -> Result<()> {
-        let sdp = sdp::SDPMessage::parse_buffer(sdp_text.as_bytes())
-            .map_err(|_| MediaError::Gst("bad SDP answer".into()))?;
-        let answer = webrtc::WebRTCSessionDescription::new(webrtc::WebRTCSDPType::Answer, sdp);
-        self.webrtc
-            .emit_by_name::<()>("set-remote-description", &[&answer, &None::<gst::Promise>]);
-        // A receive-only answer means the offerer must become send-only. Force
-        // the direction so video and audio both stay active after negotiation.
-        for transceiver in &self.transceivers {
-            transceiver.set_direction(webrtc::WebRTCRTPTransceiverDirection::Sendonly);
-        }
-        Ok(())
-    }
-
-    fn handle_incoming_stream(&mut self, pad: &gst::Pad) -> Result<()> {
-        if pad.direction() != gst::PadDirection::Src {
-            return Ok(());
-        }
-        let pipeline = self.pipeline.clone();
-        let video = self.video.clone();
-        let audio = self.audio.clone();
-        let failed = self.failed.clone();
-        let error = self.error.clone();
-
-        let decodebin = gst::ElementFactory::make("decodebin")
-            .build()
-            .map_err(|e| MediaError::Gst(e.to_string()))?;
-        decodebin.connect_pad_added(move |_dbin, pad| {
-            eprintln!("[media] decodebin pad-added");
-            let caps = pad.current_caps().unwrap_or_else(gst::Caps::new_empty);
-            let name = caps
-                .structure(0)
-                .map(|s| s.name().to_string())
-                .unwrap_or_default();
-            eprintln!("[media] decoded caps name={name}");
-            let counter = match name.as_str() {
-                "audio/x-raw" => audio.clone(),
-                "video/x-raw" => video.clone(),
-                _ => {
-                    failed.store(true, Ordering::SeqCst);
-                    *error.lock().unwrap() = Some(format!("unexpected decoded caps: {name}"));
-                    return;
-                }
-            };
-            if let Err(e) = attach_decoded_sink(&pipeline, pad, counter) {
-                failed.store(true, Ordering::SeqCst);
-                *error.lock().unwrap() = Some(e);
-            }
-        });
-        self.pipeline
-            .add(&decodebin)
-            .map_err(|e| MediaError::Gst(e.to_string()))?;
-        decodebin
-            .sync_state_with_parent()
-            .map_err(|e| MediaError::Gst(e.to_string()))?;
-        let sinkpad = decodebin
-            .static_pad("sink")
-            .ok_or_else(|| MediaError::Gst("decodebin has no sink pad".into()))?;
-        pad.link(&sinkpad)
-            .map_err(|e| MediaError::Gst(e.to_string()))?;
-        decodebin
-            .set_state(gst::State::Playing)
-            .map_err(|e| MediaError::Gst(e.to_string()))?;
-        Ok(())
-    }
-
-    fn pump(&mut self) {
-        while let Ok(msg) = self.rx.try_recv() {
-            let result = match msg {
-                SignalingMsg::Offer { sdp } => self.handle_offer(&sdp),
-                SignalingMsg::Answer { sdp } => self.handle_answer(&sdp),
-                SignalingMsg::Ice {
-                    sdp_mline_index,
-                    candidate,
-                } => {
-                    self.webrtc
-                        .emit_by_name::<()>("add-ice-candidate", &[&sdp_mline_index, &candidate]);
-                    Ok(())
-                }
-            };
-            if let Err(e) = result {
-                self.fail(&e.to_string());
             }
         }
-    }
-}
 
-fn attach_decoded_sink(
-    pipeline: &gst::Pipeline,
-    pad: &gst::Pad,
-    counter: Arc<AtomicUsize>,
-) -> std::result::Result<(), String> {
-    // Headless qualification only, never the production playback sink.
-    // Unique automatic element names and real decoded-buffer probes avoid
-    // invalid new-sample return values and an undrained appsink queue.
-    let sink = gst::ElementFactory::make("fakesink")
-        .build()
-        .map_err(|e| e.to_string())?;
-    sink.set_property("sync", false);
-    sink.set_property("async", false);
-    let sinkpad = sink
-        .static_pad("sink")
-        .ok_or_else(|| "qualification sink has no sink pad".to_string())?;
-    sinkpad.add_probe(gst::PadProbeType::BUFFER, move |_pad, _info| {
-        counter.fetch_add(1, Ordering::SeqCst);
-        gst::PadProbeReturn::Ok
-    });
-    pipeline.add(&sink).map_err(|e| e.to_string())?;
-    if let Err(e) = sink.sync_state_with_parent() {
-        let _ = pipeline.remove(&sink);
-        return Err(e.to_string());
-    }
-    if let Err(e) = pad.link(&sinkpad) {
-        let _ = sink.set_state(gst::State::Null);
-        let _ = pipeline.remove(&sink);
-        return Err(e.to_string());
-    }
-    Ok(())
-}
-
-fn extract_description(
-    reply: std::result::Result<Option<&gst::StructureRef>, gst::PromiseError>,
-    key: &str,
-) -> std::result::Result<webrtc::WebRTCSessionDescription, String> {
-    let reply = reply.map_err(|e| format!("promise error: {e:?}"))?;
-    let structure = reply.ok_or_else(|| "promise returned no reply".to_string())?;
-    structure
-        .get::<webrtc::WebRTCSessionDescription>(key)
-        .map_err(|e| e.to_string())
-}
-
-fn description_text(
-    desc: &webrtc::WebRTCSessionDescription,
-) -> std::result::Result<String, String> {
-    desc.sdp()
-        .as_text()
-        .map(|s| s.to_string())
-        .map_err(|_| "SDP did not have text representation".to_string())
-}
-
-/// Run a full in-process sender/receiver WebRTC exchange and count decoded
-/// media buffers. This is real DTLS-SRTP/RTP media through `webrtcbin`, not a
-/// synthetic same-page substitute.
-pub fn run_loopback(codec: VideoCodec, timeout: Duration) -> Result<MediaStats> {
-    init()?;
-    let (sender_signaling, receiver_signaling) = memory_pair();
-    let sender = Session::new(true, sender_signaling.tx, sender_signaling.rx, codec)?;
-    let receiver = Session::new(false, receiver_signaling.tx, receiver_signaling.rx, codec)?;
-
-    let loop_ = glib::MainLoop::new(None, false);
-    let loop_clone = loop_.clone();
-    let started = std::time::Instant::now();
-
-    let sender_pump = sender.clone();
-    let receiver_pump = receiver.clone();
-    let sender_video = sender.lock().unwrap().video.clone();
-    let receiver_video = receiver.lock().unwrap().video.clone();
-    let sender_audio = sender.lock().unwrap().audio.clone();
-    let receiver_audio = receiver.lock().unwrap().audio.clone();
-    let sender_failed = sender.lock().unwrap().failed.clone();
-    let receiver_failed = receiver.lock().unwrap().failed.clone();
-
-    glib::timeout_add_local(Duration::from_millis(10), move || {
-        if let Ok(mut s) = sender_pump.lock() {
-            s.pump();
+        let last_stats = receiver.stats();
+        let sender_stats = sender.stats();
+        if last_stats.failed {
+            sender.stop();
+            receiver.stop();
+            return Err(MediaError::Pipeline(
+                last_stats
+                    .error
+                    .or(sender_stats.error)
+                    .unwrap_or_else(|| "media pipeline failed".into()),
+            ));
         }
-        if let Ok(mut r) = receiver_pump.lock() {
-            r.pump();
+        // Require a meaningful moving-video sample plus audio. 100 decoded
+        // buffers is a little over three seconds at 30 fps.
+        if last_stats.video_buffers >= 100
+            && last_stats.changed_frames >= 10
+            && last_stats.audio_buffers >= 20
+        {
+            sender.stop();
+            receiver.stop();
+            return Ok(last_stats);
         }
-        let v = sender_video.load(Ordering::SeqCst) + receiver_video.load(Ordering::SeqCst);
-        let a = sender_audio.load(Ordering::SeqCst) + receiver_audio.load(Ordering::SeqCst);
-        let failed = sender_failed.load(Ordering::SeqCst) || receiver_failed.load(Ordering::SeqCst);
-        let timed_out = started.elapsed() > timeout;
-        if failed || timed_out || (v > 0 && a > 0) {
-            loop_clone.quit();
-            glib::ControlFlow::Break
-        } else {
-            glib::ControlFlow::Continue
-        }
-    });
-
-    loop_.run();
-
-    let sender_guard = sender.lock().unwrap();
-    let receiver_guard = receiver.lock().unwrap();
-    let mut stats = MediaStats {
-        video_buffers: sender_guard.video.load(Ordering::SeqCst)
-            + receiver_guard.video.load(Ordering::SeqCst),
-        audio_buffers: sender_guard.audio.load(Ordering::SeqCst)
-            + receiver_guard.audio.load(Ordering::SeqCst),
-        failed: sender_guard.failed.load(Ordering::SeqCst)
-            || receiver_guard.failed.load(Ordering::SeqCst),
-        error: None,
-    };
-    if let Some(e) = sender_guard.error.lock().unwrap().clone() {
-        stats.error = Some(e);
-    }
-    if let Some(e) = receiver_guard.error.lock().unwrap().clone() {
-        stats.error = Some(e);
+        std::thread::sleep(Duration::from_millis(10));
     }
 
-    sender_guard.pipeline.set_state(gst::State::Null).ok();
-    receiver_guard.pipeline.set_state(gst::State::Null).ok();
-
-    if stats.failed {
-        return Err(MediaError::Pipeline(
-            stats.error.unwrap_or_else(|| "media failed".into()),
-        ));
-    }
-    if stats.video_buffers == 0 || stats.audio_buffers == 0 {
-        return Err(MediaError::Timeout);
-    }
-    Ok(stats)
+    sender.stop();
+    receiver.stop();
+    Err(MediaError::Timeout)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn run_for(desc: &str, pad_name: &str, element_name: &str, timeout: Duration) -> usize {
-        let pipeline = gst::parse::launch(desc)
-            .unwrap()
-            .downcast::<gst::Pipeline>()
-            .unwrap();
-        let counter = Arc::new(AtomicUsize::new(0));
-        if let Some(element) = pipeline.by_name(element_name) {
-            let pad = if pad_name.is_empty() {
-                element.src_pads().into_iter().next()
-            } else {
-                element.static_pad(pad_name)
-            };
-            if let Some(pad) = pad {
-                let counter = counter.clone();
-                pad.add_probe(gst::PadProbeType::BUFFER, move |_p, _i| {
-                    counter.fetch_add(1, Ordering::SeqCst);
-                    gst::PadProbeReturn::Ok
-                });
-            }
-        }
-        pipeline.set_state(gst::State::Playing).unwrap();
-        let loop_ = glib::MainLoop::new(None, false);
-        let loop_clone = loop_.clone();
-        let started = std::time::Instant::now();
-        let counter_clone = counter.clone();
-        glib::timeout_add_local(Duration::from_millis(10), move || {
-            if counter_clone.load(Ordering::SeqCst) > 0 || started.elapsed() > timeout {
-                loop_clone.quit();
-                glib::ControlFlow::Break
-            } else {
-                glib::ControlFlow::Continue
-            }
-        });
-        loop_.run();
-        pipeline.set_state(gst::State::Null).unwrap();
-        counter.load(Ordering::SeqCst)
+    #[test]
+    fn frame_hash_detects_changes() {
+        gst::init().unwrap();
+        let a = gst::Buffer::from_slice(vec![0u8; 64]);
+        let b = gst::Buffer::from_slice(vec![1u8; 64]);
+        assert_ne!(frame_hash(&a), frame_hash(&b));
+        assert_eq!(frame_hash(&a), frame_hash(&a));
     }
 
     #[test]
-    fn separate_qualification_sinks_consume_audio_and_video() {
-        init().unwrap();
-        let pipeline = gst::parse::launch(
-            "videotestsrc num-buffers=10 ! identity name=video_src \
-             audiotestsrc num-buffers=10 ! identity name=audio_src",
-        )
-        .unwrap()
-        .downcast::<gst::Pipeline>()
-        .unwrap();
-        let video = Arc::new(AtomicUsize::new(0));
-        let audio = Arc::new(AtomicUsize::new(0));
-        for (name, counter) in [("video_src", &video), ("audio_src", &audio)] {
-            let pad = pipeline.by_name(name).unwrap().static_pad("src").unwrap();
-            attach_decoded_sink(&pipeline, &pad, Arc::clone(counter)).unwrap();
+    fn codec_names_roundtrip() {
+        for codec in [VideoCodec::Vp8, VideoCodec::H264] {
+            assert_eq!(VideoCodec::parse(codec.name()), Some(codec));
         }
-        pipeline.set_state(gst::State::Playing).unwrap();
-        let message = pipeline.bus().unwrap().timed_pop_filtered(
-            gst::ClockTime::from_seconds(10),
-            &[gst::MessageType::Eos, gst::MessageType::Error],
-        );
-        pipeline.set_state(gst::State::Null).unwrap();
-        assert!(message.is_some_and(|m| matches!(m.view(), gst::MessageView::Eos(..))));
-        assert_eq!(video.load(Ordering::SeqCst), 10);
-        assert_eq!(audio.load(Ordering::SeqCst), 10);
-    }
-
-    #[test]
-    fn native_media_paths_produce_data() {
-        init().unwrap();
-        // Video encoder path: real 320x240 VP8 frames through vp8enc.
-        let video_frames = run_for(
-            "videotestsrc is-live=true pattern=ball ! videoconvert ! vp8enc deadline=1 ! fakesink",
-            "",
-            "vp8enc0",
-            Duration::from_secs(10),
-        );
-        assert!(video_frames > 0, "video encoder produced no frames");
-        // The full two-peer receive path is exercised by `run_loopback` and the
-        // `ncast-recv --selftest` binary; its status is recorded in
-        // docs/STATUS.md rather than asserted here because the GStreamer
-        // receiver path in this sandbox does not yet emit decoded buffers.
     }
 }

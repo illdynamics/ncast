@@ -31,6 +31,13 @@ Requires:       mesa-libGL
 Requires:       mesa-libEGL
 Requires:       wayland-libs
 Requires:       libX11
+Requires:       gstreamer1
+Requires:       gstreamer1-plugins-base
+Requires:       gstreamer1-plugins-good
+Requires:       gstreamer1-plugins-bad-free
+Requires:       gstreamer1-plugin-openh264
+Requires:       libnice-gstreamer1
+Requires:       pipewire-gstreamer
 
 %description
 Ncast is an independent, local-first casting system that runs over ordinary
@@ -47,7 +54,7 @@ documentation for the capabilities currently enabled for this build.
 %setup -q
 
 %build
-cargo build --release --locked -p ncast-app -p ncast-daemon -p ncast-cli -p ncast-recv
+cargo build --release --locked -p ncast-app -p ncast-daemon -p ncast-cli -p ncast-recv -p ncast-send
 
 %install
 install -d %{buildroot}%{_bindir}
@@ -55,6 +62,7 @@ install -m 0755 target/release/ncast-app %{buildroot}%{_bindir}/ncast-app
 install -m 0755 target/release/ncastd %{buildroot}%{_bindir}/ncastd
 install -m 0755 target/release/ncastctl %{buildroot}%{_bindir}/ncastctl
 install -m 0755 target/release/ncast-recv %{buildroot}%{_bindir}/ncast-recv
+install -m 0755 target/release/ncast-send %{buildroot}%{_bindir}/ncast-send
 
 install -d %{buildroot}%{_datadir}/applications
 install -m 0644 packaging/fedora/ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
@@ -75,6 +83,7 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_bindir}/ncastd
 %{_bindir}/ncastctl
 %{_bindir}/ncast-recv
+%{_bindir}/ncast-send
 %{_datadir}/applications/ncast.desktop
 %{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 %{_datadir}/icons/hicolor/512x512/apps/ncast.png

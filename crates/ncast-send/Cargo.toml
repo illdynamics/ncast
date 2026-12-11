@@ -1,0 +1,22 @@
+[package]
+name = "ncast-send"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native Ncast authenticated sender."
+
+[[bin]]
+name = "ncast-send"
+path = "src/main.rs"
+
+[dependencies]
+ncast-core.workspace = true
+ncast-discovery.workspace = true
+ncast-media.workspace = true
+ncast-security.workspace = true
+ncast-session.workspace = true
+clap.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
