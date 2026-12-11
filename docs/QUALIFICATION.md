@@ -85,20 +85,34 @@ dpkg-deb -x dist/ncast-0.2.4-linux-deb-amd64.deb "$TMP"
 
 `packaging/macos/build-dmg.sh arm64` runs the bundled `ncast-recv --selftest`
 for VP8 and H.264 before creating the DMG. It also fails if any Homebrew path
-survives in `otool -L`, or if `dylibbundler` cannot resolve a dependency. This is
-the regression guard for the old `libgstaudio-1.0.0.dylib` prompt loop.
+survives in `otool -L`, if `dylibbundler` cannot resolve a dependency, or if the
+required `libgstnice` / WebRTC / VP8 / Opus / H.264 plugins are missing. This is
+the regression guard for the old `libgstaudio-1.0.0.dylib` prompt loop and the
+GStreamer 1.28 `libnice-gstreamer` split.
 
-## 7. Physical / platform gates (owner)
+## 7. iOS package gate
+
+`packaging/ios/build-ios.sh` builds the Rust XCFramework for device and
+simulator, generates the XcodeGen project, and produces:
+
+- `dist/ncast-0.2.4-ios-arm64-unsigned.ipa`
+- `dist/ncast-0.2.4-ios-xcframework.zip`
+
+The IPA is intentionally unsigned; CI verifies the `.app` binary is arm64 and
+that the IPA/XCFramework zip are non-empty. Physical installation requires the
+owner to sign the IPA with an Apple Developer identity.
+
+## 8. Physical / platform gates (owner)
 
 Record `PHYSICAL_PASS` only after observing real media on real hardware:
 
-- Fedora laptop screen + microphone → Fedora receiver.
-- Debian/Ubuntu sender or receiver using the `.deb` package.
-- Windows sender → Fedora receiver (and reverse).
-- macOS ARM64 and Intel sender → Fedora receiver.
+- Linux RPM laptop screen + microphone → Linux RPM receiver.
+- Linux DEB sender or receiver using the `.deb` package.
+- Windows sender → Linux RPM receiver (and reverse).
+- macOS arm64 / x86_64 sender → Linux RPM receiver.
 - Nuxel S10+ receive/cast with the Nuxel RPM.
 - Android casting (blocked until implemented).
-- iOS casting (not implemented; preview only).
+- iOS casting (not implemented; preview IPA/XCFramework only).
 - Ethernet/Wi-Fi, IPv4/IPv6/hostname, routed namespace and ZeroTier.
 - 30-minute endurance and manual reconnect.
 
