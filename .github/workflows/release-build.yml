@@ -134,14 +134,16 @@ jobs:
           set -euo pipefail
           GSTVER=1.26.11
           BASE="https://gstreamer.freedesktop.org/data/pkg/osx/$GSTVER"
-          curl -fL "$BASE/gstreamer-1.0-$GSTVER-universal.pkg" -o gst-runtime.pkg
-          curl -fL "$BASE/gstreamer-1.0-$GSTVER-universal.pkg.sha256sum" -o gst-runtime.sha256
-          shasum -a 256 -c gst-runtime.sha256
-          curl -fL "$BASE/gstreamer-1.0-devel-$GSTVER-universal.pkg" -o gst-devel.pkg
-          curl -fL "$BASE/gstreamer-1.0-devel-$GSTVER-universal.pkg.sha256sum" -o gst-devel.sha256
-          shasum -a 256 -c gst-devel.sha256
-          sudo installer -pkg gst-runtime.pkg -target /
-          sudo installer -pkg gst-devel.pkg -target /
+          RUNTIME_PKG="gstreamer-1.0-$GSTVER-universal.pkg"
+          DEVEL_PKG="gstreamer-1.0-devel-$GSTVER-universal.pkg"
+          curl -fL "$BASE/$RUNTIME_PKG" -o "$RUNTIME_PKG"
+          curl -fL "$BASE/$RUNTIME_PKG.sha256sum" -o "$RUNTIME_PKG.sha256sum"
+          shasum -a 256 -c "$RUNTIME_PKG.sha256sum"
+          curl -fL "$BASE/$DEVEL_PKG" -o "$DEVEL_PKG"
+          curl -fL "$BASE/$DEVEL_PKG.sha256sum" -o "$DEVEL_PKG.sha256sum"
+          shasum -a 256 -c "$DEVEL_PKG.sha256sum"
+          sudo installer -pkg "$RUNTIME_PKG" -target /
+          sudo installer -pkg "$DEVEL_PKG" -target /
           brew install --force-bottle pkg-config dylibbundler \
             || brew install pkg-config dylibbundler
           GST_ROOT=/Library/Frameworks/GStreamer.framework/Versions/1.0
