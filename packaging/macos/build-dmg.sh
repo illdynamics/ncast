@@ -123,6 +123,16 @@ for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
 done
 run_bundler "$CONTENTS/Resources/gst-plugin-scanner" "@loader_path/../Frameworks"
 
+# Normalize each plugin's install name. dylibbundler rewrites dependencies but
+# leaves the target plugin's own LC_ID_DYLIB pointing at the Homebrew plugin
+# directory, which the residual check (and a clean user machine) would flag.
+# GStreamer dlopens these files by path, so the install name is informational;
+# pointing it at @loader_path keeps the bundle self-contained.
+for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
+  [ -e "$plugin" ] || continue
+  install_name_tool -id "@loader_path/$(basename "$plugin")" "$plugin"
+done
+
 # Fail closed if any Homebrew path survived bundling; such a DMG would only run
 # on machines with Homebrew installed.
 RESIDUAL="$(otool -L "$CONTENTS/MacOS/"* "$CONTENTS/Resources/gstreamer-1.0/"*.dylib \
