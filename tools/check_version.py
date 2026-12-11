@@ -45,9 +45,16 @@ def main() -> int:
     for name, dep in workspace["dependencies"].items():
         if name.startswith("ncast-") and dep.get("version") != semver:
             fail(f"workspace dependency {name} has wrong version")
+    expected_packages = set()
+    for member in workspace["members"]:
+        package = tomllib.loads(read(ROOT / member / "Cargo.toml"))["package"]
+        version = package.get("version")
+        if version != {"workspace": True} and version != semver:
+            fail(f"{member} package version does not match VERSION")
+        expected_packages.add(package["name"])
     lock = tomllib.loads(read(ROOT / "Cargo.lock"))
     local = [p for p in lock["package"] if p["name"].startswith("ncast-") and "source" not in p]
-    if not local or any(p["version"] != semver for p in local):
+    if {p["name"] for p in local} != expected_packages or any(p["version"] != semver for p in local):
         fail("local Cargo.lock package versions differ from VERSION")
 
     # RPM specs (Fedora/Linux + Nuxel).
@@ -103,8 +110,8 @@ def main() -> int:
     if f'versionName "{semver}"' not in g:
         fail("Android versionName does not match")
     m = re.search(r"versionCode\s+(\d+)", g)
-    if not m or int(m.group(1)) < 5:
-        fail("Android versionCode must be at least 5 for this and later releases")
+    if not m or int(m.group(1)) < 6:
+        fail("Android versionCode must be at least 6 for this and later releases")
 
     # iOS XcodeGen project metadata.
     project = ROOT / "ios/project.yml"
@@ -113,8 +120,11 @@ def main() -> int:
     project_text = read(project)
     if f'MARKETING_VERSION: "{semver}"' not in project_text:
         fail("iOS MARKETING_VERSION does not match VERSION")
-    if 'CURRENT_PROJECT_VERSION: "5"' not in project_text:
-        fail("iOS CURRENT_PROJECT_VERSION must be at least 5")
+    ios_build = re.search(r'CURRENT_PROJECT_VERSION:\s*"([0-9]+)"', project_text)
+    if not ios_build or int(ios_build.group(1)) < 6:
+        fail("iOS CURRENT_PROJECT_VERSION must be at least 6")
+    if int(ios_build.group(1)) != int(m.group(1)):
+        fail("iOS and Android build numbers differ")
 
     print("All platform version metadata is consistent.")
     return 0

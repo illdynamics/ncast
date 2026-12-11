@@ -2603,17 +2603,18 @@ dependencies = [
 
 [[package]]
 name = "ncast-android"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "hex",
  "jni 0.21.1",
  "ncast-core",
  "ncast-security",
+ "serde_json",
 ]
 
 [[package]]
 name = "ncast-app"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "eframe",
  "egui",
@@ -2629,7 +2630,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-cli"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "clap",
  "ncast-core",
@@ -2640,14 +2641,14 @@ dependencies = [
 
 [[package]]
 name = "ncast-core"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "ncast-daemon"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "hex",
  "libc",
@@ -2660,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-discovery"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "getifaddrs",
  "mdns-sd",
@@ -2671,7 +2672,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-ios"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "hex",
  "ncast-core",
@@ -2681,7 +2682,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-media"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "glib 0.20.12",
  "gstreamer",
@@ -2700,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-recv"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "clap",
  "hex",
@@ -2715,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-security"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -2732,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-send"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "clap",
  "hex",
@@ -2747,7 +2748,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-session"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "hex",
  "ncast-core",
@@ -2762,7 +2763,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-transport"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "ncast-core",
  "thiserror 1.0.69",

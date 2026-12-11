@@ -1,7 +1,7 @@
 %global appname ncast
 %define debug_package %{nil}
 Name:           ncast
-Version:        0.2.4
+Version:        0.2.5
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks (Nuxel)
 License:        Proprietary
@@ -12,9 +12,9 @@ BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc-c++
 BuildRequires:  glib2-devel
-BuildRequires:  gstreamer1-devel
-BuildRequires:  gstreamer1-plugins-base-devel
-BuildRequires:  gstreamer1-plugins-bad-free-devel
+BuildRequires:  gstreamer1-devel >= 1.26
+BuildRequires:  gstreamer1-plugins-base-devel >= 1.26
+BuildRequires:  gstreamer1-plugins-bad-free-devel >= 1.26
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  make
 BuildRequires:  libX11-devel
@@ -32,10 +32,10 @@ Requires:       mesa-libGL
 Requires:       mesa-libEGL
 Requires:       libwayland-client
 Requires:       libX11
-Requires:       gstreamer1
-Requires:       gstreamer1-plugins-base
-Requires:       gstreamer1-plugins-good
-Requires:       gstreamer1-plugins-bad-free
+Requires:       gstreamer1 >= 1.26
+Requires:       gstreamer1-plugins-base >= 1.26
+Requires:       gstreamer1-plugins-good >= 1.26
+Requires:       gstreamer1-plugins-bad-free >= 1.26
 Requires:       gstreamer1-plugin-openh264
 Requires:       libnice-gstreamer1
 Requires:       pipewire-gstreamer
@@ -94,6 +94,9 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
+* Fri Dec 11 2026 Ncast contributors - 0.2.5-1
+- Prepare shared session and Android parity; physical qualification pending.
+
 * Fri Dec 11 2026 Ncast contributors - 0.2.4-1
 - Add iOS to the combined release matrix and rename Linux DEB/RPM targets.
 - Harden macOS/libnice bundling and publish the verified v0.2.4 release.

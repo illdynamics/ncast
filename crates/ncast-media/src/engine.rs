@@ -448,12 +448,14 @@ fn video_source_description(config: &MediaConfig) -> Result<String> {
 
 #[cfg(target_os = "linux")]
 fn screen_source_description() -> Result<String> {
-    if std::env::var("NCAST_CAPTURE").as_deref() == Ok("test") {
-        return Ok("videotestsrc is-live=true pattern=ball".into());
-    }
     if let Ok(node) = std::env::var("NCAST_PIPEWIRE_NODE") {
         let node = node.trim();
         if !node.is_empty() && factory_exists("pipewiresrc") {
+            if !node.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(MediaError::Unsupported(
+                    "NCAST_PIPEWIRE_NODE must be a numeric node ID".into(),
+                ));
+            }
             return Ok(format!("pipewiresrc path={node} do-timestamp=true"));
         }
     }

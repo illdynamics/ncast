@@ -273,15 +273,34 @@ cp packaging/macos/Info.plist "$CONTENTS/Info.plist"
 cp packaging/macos/Ncast.icns "$CONTENTS/Resources/Ncast.icns"
 cp LICENSE "$CONTENTS/Resources/LICENSE"
 
-# Ad-hoc signing keeps the bundle locally runnable without Developer ID
-# credentials. A real Developer ID/notarization path is documented in
-# docs/SIGNING.md and is applied when the corresponding secrets are present.
+# Every install_name_tool / dylibbundler edit above invalidated the embedded
+# ad-hoc signatures of the edited Mach-O files. `codesign --deep` alone does
+# not re-seal these nested dylibs (especially the GStreamer plugin scanner and
+# plugin dylibs), and macOS then SIGKILLs the scanner with
+# "Code Signature Invalid", which blacklists every GStreamer plugin at runtime.
+# Sign every Mach-O file explicitly (leaf-first) before signing the bundle.
 if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
-  codesign --force --options runtime --entitlements packaging/macos/entitlements.plist \
-    --sign "$MACOS_SIGNING_IDENTITY" "$APP"
+  SIGN_ARGS=(--force --options runtime --entitlements packaging/macos/entitlements.plist --sign "$MACOS_SIGNING_IDENTITY")
+  # Developer ID ad-hoc? Leave the identity path; entitlements still apply to nested code.
+  CODESIGN_ID="$MACOS_SIGNING_IDENTITY"
 else
-  codesign --force --deep --sign - "$APP"
+  SIGN_ARGS=(--force --sign -)
+  CODESIGN_ID="-"
 fi
+for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
+  [ -e "$plugin" ] || continue
+  codesign "${SIGN_ARGS[@]}" "$plugin" >/dev/null 2>&1 || true
+done
+for library in "$CONTENTS/Frameworks/"*.dylib; do
+  [ -e "$library" ] || continue
+  codesign "${SIGN_ARGS[@]}" "$library" >/dev/null 2>&1 || true
+done
+for helper in "$CONTENTS/Resources/gst-plugin-scanner" "$CONTENTS/MacOS/"*; do
+  [ -e "$helper" ] || continue
+  codesign "${SIGN_ARGS[@]}" "$helper" >/dev/null 2>&1 || true
+done
+# Finally seal the bundle itself.
+codesign --force --deep --sign "$CODESIGN_ID" "$APP"
 codesign --verify --deep --strict "$APP"
 
 # Prove the packaged runtime really decodes media before shipping the DMG.

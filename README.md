@@ -13,7 +13,7 @@
   <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
 </p>
 
-**Version: `v0.2.4` — first-cast beta.** Linux RPM/DEB casting is
+**Version: `v0.2.5` — development, not yet qualified.** The evidence below describes v0.2.4 until new tests are recorded. Linux RPM/DEB casting is
 implemented and qualified end-to-end in automated tests. Windows/macOS packaging, Android media,
 physical capture and cross-device interoperability still require completion or
 owner hardware testing. See the honest status matrix below and
@@ -75,42 +75,42 @@ qualification, are still incomplete.
 
 The reusable build workflow **Build Ncast — Linux, Windows, macOS, iOS and Android** (`release-build.yml`) builds and verifies all targets in one run: Linux RPM x86_64/arm64, Linux DEB x86_64/arm64, Nuxel RPM arm64, Windows EXE x86_64, macOS arm64/x86_64 DMG, Android APK and iOS IPA/XCFramework. The tag-only `release.yml` workflow reuses that build and publishes the verified assets.
 
-## Install (v0.2.4 release artifacts)
+## Install (v0.2.5 candidate artifacts; not yet published)
 
 ```sh
 # Linux RPM x86_64 (Fedora and compatible)
-sudo dnf install ./ncast-0.2.4-linux-rpm-x86_64.rpm
+sudo dnf install ./ncast-0.2.5-linux-rpm-x86_64.rpm
 
 # Linux RPM arm64 (Fedora and compatible)
-sudo dnf install ./ncast-0.2.4-linux-rpm-arm64.rpm
+sudo dnf install ./ncast-0.2.5-linux-rpm-arm64.rpm
 
 # Nuxel RPM arm64
-sudo rpm -Uvh ./ncast-0.2.4-nuxel-arm64.rpm
+sudo rpm -Uvh ./ncast-0.2.5-nuxel-arm64.rpm
 
 # Linux DEB amd64 (Debian/Ubuntu)
-sudo apt install ./ncast-0.2.4-linux-deb-amd64.deb
+sudo apt install ./ncast-0.2.5-linux-deb-amd64.deb
 
 # Linux DEB arm64 (Debian/Ubuntu)
-sudo apt install ./ncast-0.2.4-linux-deb-arm64.deb
+sudo apt install ./ncast-0.2.5-linux-deb-arm64.deb
 ```
 
-Windows: run `ncast-0.2.4-windows-x86_64-setup.exe`.
+Windows: run `ncast-0.2.5-windows-x86_64-setup.exe`.
 macOS: open the matching `.dmg` and drag `Ncast.app` to Applications.
-Android: `adb install ncast-0.2.4-android.apk` — **preview only**, casting is not
+Android: `adb install ncast-0.2.5-android.apk` — **preview only**, casting is not
 yet implemented.
-iOS: `ncast-0.2.4-ios-arm64-unsigned.ipa` is an **unsigned preview**; sign it
+iOS: `ncast-0.2.5-ios-arm64-unsigned.ipa` is an **unsigned preview**; sign it
 with your own Apple Developer identity before installing. The reusable Rust core
-is also shipped as `ncast-0.2.4-ios-xcframework.zip`.
+is also shipped as `ncast-0.2.5-ios-xcframework.zip`.
 
-`ncast-0.2.4-linux-rpm-x86_64.rpm` depends on the real GStreamer runtime:
+`ncast-0.2.5-linux-rpm-x86_64.rpm` depends on the real GStreamer runtime:
 `gstreamer1`, `gstreamer1-plugins-base`, `gstreamer1-plugins-good`,
 `gstreamer1-plugins-bad-free`, `gstreamer1-plugin-openh264`,
 `libnice-gstreamer1` and `pipewire-gstreamer` on RPM distributions; the
 Debian/Ubuntu equivalents are declared in the package metadata.
 
 The Linux DEB packages require a distribution with GStreamer 1.26 or newer
-(Debian 13 trixie, Ubuntu 25.10 or newer). `ncast-0.2.4-linux-deb-amd64.deb` /
-`ncast-0.2.4-linux-deb-arm64.deb` depend on
+(Debian 13 trixie, Ubuntu 25.10 or newer). `ncast-0.2.5-linux-deb-amd64.deb` /
+`ncast-0.2.5-linux-deb-arm64.deb` depend on
 `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`,
 `gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`, `gstreamer1.0-nice` and
 `gstreamer1.0-pipewire`.

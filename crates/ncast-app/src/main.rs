@@ -409,7 +409,7 @@ impl NcastApp {
             session.stop();
         }
         if let Some(handle) = &self.receive.handle {
-            let _ = handle.decide(false);
+            handle.cancel();
         }
         self.receive.worker = None;
         self.receive.handle = None;

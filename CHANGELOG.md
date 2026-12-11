@@ -2,6 +2,16 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## v0.2.5 (unreleased) — full cast parity preparation
+
+- Isolate receiver consent decisions per request; cancel pending consent on Stop.
+- Reject sender media errors in diagnostic exit status.
+- Serialize Android JNI token parsing results with serde_json and validate preview token format.
+- Add a stdin token path for diagnostics without putting pairing secrets in command arguments.
+- Prepare all platform version metadata (build number 6 for Android and iOS).
+
+Android media integration and cross-device qualification remain outstanding.
+
 ## v0.2.4 (2026-12-11) — unified release matrix and iOS
 
 ### Release workflow

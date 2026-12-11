@@ -23,8 +23,8 @@ The script:
 2. Creates `ios/NcastCore.xcframework`.
 3. Generates `ios/Ncast.xcodeproj` from `ios/project.yml`.
 4. Builds `Ncast.app` for `iphoneos` arm64 with code signing disabled.
-5. Packages `dist/ncast-0.2.4-ios-arm64-unsigned.ipa`.
-6. Packages `dist/ncast-0.2.4-ios-xcframework.zip` for app developers.
+5. Packages `dist/ncast-0.2.5-ios-arm64-unsigned.ipa`.
+6. Packages `dist/ncast-0.2.5-ios-xcframework.zip` for app developers.
 
 ## Signing and installation
 

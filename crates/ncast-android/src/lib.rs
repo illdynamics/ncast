@@ -73,7 +73,12 @@ pub extern "system" fn Java_org_ncast_Native_generatePairingToken(
     };
     let secret = PairingSecret::generate();
     let token = PairingToken::new(id.fingerprint(), *secret.secret_bytes(), host, port);
-    match env.new_string(token.encode()) {
+    let encoded = token.encode();
+    if PairingToken::parse(&encoded).is_err() {
+        let _ = env.throw_new("java/lang/IllegalArgumentException", "Invalid pairing host");
+        return std::ptr::null_mut();
+    }
+    match env.new_string(encoded) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
     }
@@ -91,18 +96,18 @@ pub extern "system" fn Java_org_ncast_Native_parsePairingToken(
     };
     match PairingToken::parse(&token_str) {
         Ok(parsed) => {
-            let json = format!(
-                "{{\"fingerprint\":\"{}\",\"host\":\"{}\",\"port\":{}}}",
-                hex::encode(parsed.fingerprint),
-                parsed.host,
-                parsed.port
-            );
+            let json = serde_json::json!({
+                "fingerprint": hex::encode(parsed.fingerprint),
+                "host": parsed.host,
+                "port": parsed.port,
+            })
+            .to_string();
             match env.new_string(json) {
                 Ok(s) => s.into_raw(),
                 Err(_) => std::ptr::null_mut(),
             }
         }
-        Err(e) => match env.new_string(format!("{{\"error\":\"{e}\"}}")) {
+        Err(e) => match env.new_string(serde_json::json!({"error": e.to_string()}).to_string()) {
             Ok(s) => s.into_raw(),
             Err(_) => std::ptr::null_mut(),
         },
