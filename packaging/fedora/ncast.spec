@@ -1,7 +1,7 @@
 %global appname ncast
 %define debug_package %{nil}
 Name:           ncast
-Version:        0.2.4
+Version:        0.2.5
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks
 License:        Proprietary
@@ -91,6 +91,9 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
+* Fri Dec 11 2026 Ncast contributors - 0.2.5-1
+- Prepare shared session and Android parity; physical qualification pending.
+
 * Fri Dec 11 2026 Ncast contributors - 0.2.4-1
 - Add iOS to the combined release matrix and rename Linux DEB/RPM targets.
 - Harden macOS/libnice bundling and publish the verified v0.2.4 release.

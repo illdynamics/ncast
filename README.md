@@ -13,7 +13,7 @@
   <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
 </p>
 
-**Version: `v0.2.4` — first-cast beta.** Linux RPM/DEB casting is
+**Version: `v0.2.5` — development, not yet qualified.** The evidence below describes v0.2.4 until new tests are recorded. Linux RPM/DEB casting is
 implemented and qualified end-to-end in automated tests. Windows/macOS packaging, Android media,
 physical capture and cross-device interoperability still require completion or
 owner hardware testing. See the honest status matrix below and

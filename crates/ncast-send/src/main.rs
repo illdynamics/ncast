@@ -9,6 +9,7 @@ use ncast_discovery::Endpoint;
 use ncast_media::{AudioSourceKind, DisplayMode, MediaConfig, VideoCodec, VideoSourceKind};
 use ncast_security::{decode_fingerprint, Identity, PairingToken};
 use ncast_session::{SenderParams, Session};
+use std::io::Read;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -25,6 +26,9 @@ struct Cli {
     /// Out-of-band `ncast://pair?...` token (recommended for first use).
     #[arg(long)]
     token: Option<String>,
+    /// Read one out-of-band pairing token from standard input until EOF.
+    #[arg(long, conflicts_with = "token")]
+    token_stdin: bool,
     /// Expected receiver fingerprint (hex) for a previously trusted receiver.
     #[arg(long)]
     expect: Option<String>,
@@ -99,9 +103,24 @@ fn run(cli: &Cli) -> Result<(), String> {
     let identity = Identity::load_or_create(&home.join("identity.key"))
         .map_err(|e| format!("identity: {e}"))?;
 
-    let token = cli
-        .token
+    let input_token = if cli.token_stdin {
+        let mut input = String::new();
+        std::io::stdin()
+            .lock()
+            .take(2051)
+            .read_to_string(&mut input)
+            .map_err(|e| format!("read pairing token: {e}"))?;
+        if input.len() > 2050 || input.trim().len() > 2048 {
+            return Err("pairing token is too long".into());
+        }
+        Some(input)
+    } else {
+        None
+    };
+    let token = input_token
         .as_deref()
+        .map(str::trim)
+        .or(cli.token.as_deref())
         .map(PairingToken::parse)
         .transpose()
         .map_err(|e| format!("invalid pairing token: {e}"))?;
@@ -118,7 +137,7 @@ fn run(cli: &Cli) -> Result<(), String> {
             };
             (endpoint, expected, token.as_ref().map(|t| t.secret))
         }
-        (None, Some(token), _) => {
+        (None, Some(token), expect) => {
             let host = if token.host.contains(':') {
                 format!("[{}]:{}", token.host, token.port)
             } else {
@@ -126,7 +145,10 @@ fn run(cli: &Cli) -> Result<(), String> {
             };
             (
                 Endpoint::parse(&host).map_err(|e| e.to_string())?,
-                token.fingerprint,
+                match expect {
+                    Some(expect) => decode_fingerprint(expect).map_err(|e| e.to_string())?,
+                    None => token.fingerprint,
+                },
                 Some(token.secret),
             )
         }
