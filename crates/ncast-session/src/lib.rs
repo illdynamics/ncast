@@ -328,6 +328,23 @@ impl Binding {
     }
 }
 
+fn detect_codec(sdp: &str) -> Option<String> {
+    for line in sdp.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("a=rtpmap:") {
+            if let Some(encoding) = rest.split_whitespace().nth(1) {
+                if encoding.starts_with("VP8/") {
+                    return Some("VP8".into());
+                }
+                if encoding.starts_with("H264/") {
+                    return Some("H.264".into());
+                }
+            }
+        }
+    }
+    None
+}
+
 fn dtls_fingerprint(sdp: &str) -> Option<String> {
     sdp.lines().find_map(|line| {
         line.trim()
@@ -368,6 +385,7 @@ pub struct Session {
     role: Role,
     peer: PeerInfo,
     paired: bool,
+    negotiated_codec: Arc<Mutex<Option<String>>>,
     stop: Arc<AtomicBool>,
     error: Arc<Mutex<Option<String>>>,
     joins: Mutex<Vec<JoinHandle<()>>>,
@@ -375,7 +393,15 @@ pub struct Session {
 
 impl Session {
     pub fn stats(&self) -> SessionStats {
-        let media = self.media.stats();
+        let mut media = self.media.stats();
+        if let Some(codec) = self
+            .negotiated_codec
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone())
+        {
+            media.codec = codec;
+        }
         let state = if self.stop.load(Ordering::SeqCst) {
             "stopped"
         } else if self.binding.verified.load(Ordering::SeqCst) {
@@ -515,6 +541,7 @@ impl Session {
             stop: stop.clone(),
         });
 
+        let negotiated_codec = Arc::new(Mutex::new(None::<String>));
         let mut joins = Vec::new();
 
         // Writer: media signaling -> peer.
@@ -569,6 +596,7 @@ impl Session {
             let binding = binding.clone();
             let stop = stop.clone();
             let error = error.clone();
+            let negotiated_codec = negotiated_codec.clone();
             joins.push(std::thread::spawn(move || {
                 let mut reader = match reader_stream.try_clone() {
                     Ok(stream) => stream,
@@ -613,12 +641,22 @@ impl Session {
                     };
                     match message {
                         WireMsg::Offer { sdp } => {
+                            if let Some(codec) = detect_codec(&sdp) {
+                                if let Ok(mut slot) = negotiated_codec.lock() {
+                                    *slot = Some(codec);
+                                }
+                            }
                             binding.set_remote_sdp(&sdp);
                             media.send(EngineMsg::Offer { sdp });
                             binding.maybe_send(&wire);
                             binding.maybe_verify_with(&peer_public);
                         }
                         WireMsg::Answer { sdp } => {
+                            if let Some(codec) = detect_codec(&sdp) {
+                                if let Ok(mut slot) = negotiated_codec.lock() {
+                                    *slot = Some(codec);
+                                }
+                            }
                             binding.set_remote_sdp(&sdp);
                             media.send(EngineMsg::Answer { sdp });
                             binding.maybe_send(&wire);
@@ -676,6 +714,7 @@ impl Session {
                 address: String::new(),
             },
             paired: handshake.paired,
+            negotiated_codec,
             stop,
             error,
             joins: Mutex::new(joins),

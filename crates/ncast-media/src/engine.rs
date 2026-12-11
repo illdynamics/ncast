@@ -163,6 +163,8 @@ fn engine_thread(
         let loop_src = main_loop.clone();
         let role = config.role;
         let mut offer_created = false;
+        let mut start_pending = false;
+        let mut start_requested_at: Option<std::time::Instant> = None;
 
         let poll_source = glib::source::timeout_source_new(
             Duration::from_millis(20),
@@ -178,11 +180,8 @@ fn engine_thread(
                     match msg {
                         EngineMsg::Start => {
                             if role == Role::Send && !offer_created {
-                                offer_created = true;
-                                if let Err(error) = create_offer(&webrtc_src, &out_src, &stats_src)
-                                {
-                                    stats_src.fail(error.to_string());
-                                }
+                                start_pending = true;
+                                start_requested_at = Some(std::time::Instant::now());
                             }
                         }
                         EngineMsg::Stop => {
@@ -221,6 +220,19 @@ fn engine_thread(
                                     &[&sdp_mline_index, &candidate],
                                 );
                             }
+                        }
+                    }
+                }
+
+                if role == Role::Send && start_pending && !offer_created {
+                    let waited = start_requested_at
+                        .map(|started| started.elapsed())
+                        .unwrap_or_default();
+                    if waited > Duration::from_millis(400) {
+                        start_pending = false;
+                        offer_created = true;
+                        if let Err(error) = create_offer(&webrtc_src, &out_src, &stats_src) {
+                            stats_src.fail(error.to_string());
                         }
                     }
                 }
