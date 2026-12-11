@@ -62,10 +62,19 @@ pub struct PeerInfo {
     pub address: String,
 }
 
+struct PendingConsent {
+    peer: PeerInfo,
+    decision: Option<mpsc::Sender<bool>>,
+}
+
+#[derive(Default)]
+struct ConsentState {
+    pending: Option<PendingConsent>,
+    cancelled: bool,
+}
+
 struct ConsentGate {
-    pending: Mutex<Option<PeerInfo>>,
-    decision: mpsc::Sender<bool>,
-    receiver: Mutex<mpsc::Receiver<bool>>,
+    state: Mutex<ConsentState>,
 }
 
 /// A cloneable handle the GUI/CLI uses to answer a pending consent request.
@@ -74,13 +83,58 @@ pub struct ConsentHandle(Arc<ConsentGate>);
 
 impl ConsentHandle {
     pub fn pending(&self) -> Option<PeerInfo> {
-        self.0.pending.lock().ok().and_then(|slot| slot.clone())
+        let state = self.0.state.lock().ok()?;
+        let pending = state.pending.as_ref()?;
+        pending.decision.as_ref()?;
+        Some(pending.peer.clone())
     }
 
-    /// Answer the current pending request. Returns false when no request is
-    /// pending or the session already stopped.
+    /// Answer exactly one live request. Never queue a decision for a future peer.
     pub fn decide(&self, accept: bool) -> bool {
-        self.0.decision.send(accept).is_ok()
+        let Ok(mut state) = self.0.state.lock() else {
+            return false;
+        };
+        if state.cancelled {
+            return false;
+        }
+        state
+            .pending
+            .as_mut()
+            .and_then(|pending| pending.decision.take())
+            .is_some_and(|tx| tx.send(accept).is_ok())
+    }
+
+    /// Permanently cancel this listener's consent gate, including future requests.
+    /// Create a new gate for a new listener.
+    pub fn cancel(&self) {
+        if let Ok(mut state) = self.0.state.lock() {
+            state.cancelled = true;
+            if let Some(tx) = state.pending.as_mut().and_then(|p| p.decision.take()) {
+                let _ = tx.send(false);
+            }
+        }
+    }
+
+    fn request(&self, peer: PeerInfo, timeout: Duration) -> bool {
+        let (decision, receiver) = mpsc::channel();
+        {
+            let Ok(mut state) = self.0.state.lock() else {
+                return false;
+            };
+            if state.cancelled || state.pending.is_some() {
+                return false;
+            }
+            state.pending = Some(PendingConsent {
+                peer,
+                decision: Some(decision),
+            });
+        }
+        let accepted = receiver.recv_timeout(timeout).unwrap_or(false);
+        let Ok(mut state) = self.0.state.lock() else {
+            return false;
+        };
+        state.pending = None;
+        accepted && !state.cancelled
     }
 }
 
@@ -92,11 +146,8 @@ pub enum Consent {
 
 impl Consent {
     pub fn manual() -> (Consent, ConsentHandle) {
-        let (decision, receiver) = mpsc::channel();
         let gate = Arc::new(ConsentGate {
-            pending: Mutex::new(None),
-            decision,
-            receiver: Mutex::new(receiver),
+            state: Mutex::new(ConsentState::default()),
         });
         (
             Consent::Manual(ConsentHandle(gate.clone())),
@@ -1024,19 +1075,7 @@ fn server_handshake(
             return Err(SessionError::ConsentDenied);
         }
         Consent::Manual(handle) => {
-            if let Ok(mut slot) = handle.0.pending.lock() {
-                *slot = Some(peer.clone());
-            }
-            let accepted = handle
-                .0
-                .receiver
-                .lock()
-                .ok()
-                .and_then(|rx| rx.recv_timeout(DEFAULT_CONSENT_TIMEOUT).ok())
-                .unwrap_or(false);
-            if let Ok(mut slot) = handle.0.pending.lock() {
-                *slot = None;
-            }
+            let accepted = handle.request(peer.clone(), DEFAULT_CONSENT_TIMEOUT);
             if !accepted {
                 reject(stream, ncast_core::ERR_DECLINED, "receiver declined")?;
                 return Err(SessionError::ConsentDenied);
@@ -1263,6 +1302,44 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    fn consent_test_peer() -> super::PeerInfo {
+        super::PeerInfo {
+            name: "test peer".into(),
+            fingerprint: "test fingerprint".into(),
+            address: "127.0.0.1:12345".into(),
+        }
+    }
+
+    #[test]
+    fn consent_cannot_be_queued_or_reused() {
+        let (_, handle) = super::Consent::manual();
+        assert!(!handle.decide(true));
+        assert!(!handle.request(consent_test_peer(), std::time::Duration::ZERO));
+        assert!(!handle.decide(true));
+
+        let worker = handle.clone();
+        let thread = std::thread::spawn(move || {
+            worker.request(consent_test_peer(), std::time::Duration::from_secs(5))
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while handle.pending().is_none() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(handle.decide(true));
+        assert!(!handle.decide(true));
+        assert!(thread.join().unwrap());
+        assert!(!handle.request(consent_test_peer(), std::time::Duration::ZERO));
+    }
+
+    #[test]
+    fn cancelled_consent_gate_rejects_future_requests() {
+        let (_, handle) = super::Consent::manual();
+        handle.cancel();
+        assert!(!handle.decide(true));
+        assert!(!handle.request(consent_test_peer(), std::time::Duration::ZERO));
+    }
+
     use super::*;
     use ncast_media::{AudioSourceKind, DisplayMode, VideoCodec, VideoSourceKind};
 

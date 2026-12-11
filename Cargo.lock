@@ -2609,6 +2609,7 @@ dependencies = [
  "jni 0.21.1",
  "ncast-core",
  "ncast-security",
+ "serde_json",
 ]
 
 [[package]]

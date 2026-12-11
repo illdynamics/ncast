@@ -194,7 +194,13 @@ fn run(cli: &Cli) -> Result<(), String> {
     if !last.transcript_verified {
         return Err("transcript binding was not verified".into());
     }
-    if last.media.connection_state != "Connected" && last.media.error.is_none() {
+    if let Some(error) = last.error.as_ref().or(last.media.error.as_ref()) {
+        return Err(error.clone());
+    }
+    if last.media.failed {
+        return Err("media pipeline failed".into());
+    }
+    if last.media.connection_state != "Connected" {
         return Err(format!(
             "media never connected (state={}, ice={})",
             last.media.connection_state, last.media.ice_connection_state
