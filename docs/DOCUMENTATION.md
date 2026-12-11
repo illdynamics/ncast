@@ -1,9 +1,7 @@
 # Ncast Documentation
 
-Central technical and operational reference for **Ncast v0.2.3** (first-cast
+Central technical and operational reference for **Ncast v0.2.4** (first-cast
 beta). This revision reflects measured results, not planned functionality.
-Unqualified areas are labelled explicitly.
-
 Unqualified areas are labelled explicitly. The canonical owner test plan and
 maturity assessment is [../testing.md](../testing.md).
 

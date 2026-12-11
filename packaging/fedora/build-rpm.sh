@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the Ncast Fedora RPM from the current repository tree.
-# Usage: packaging/fedora/build-rpm.sh [output-dir]
+# Usage: packaging/fedora/build-rpm.sh [x86_64|arm64|aarch64]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -9,6 +9,10 @@ cd "$REPO_ROOT"
 VERSION_TAG="$(cat VERSION)"
 VERSION="${VERSION_TAG#v}"
 ARCH="${1:-$(uname -m)}"
+case "$ARCH" in
+  amd64) ARCH=x86_64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+esac
 
 TOP="$(mktemp -d)"
 trap 'rm -rf "$TOP"' EXIT
@@ -23,7 +27,7 @@ cp packaging/fedora/ncast.spec "$TOP/SPECS/ncast.spec"
 
 rpmbuild \
   --define "_topdir $TOP" \
-  --define "dist .fc" \
+  --define "dist .linux" \
   -bb "$TOP/SPECS/ncast.spec"
 
 OUT="${2:-$REPO_ROOT/dist}"
@@ -34,6 +38,6 @@ if [ -z "$SRC" ]; then
   echo "rpmbuild produced no main package" >&2
   exit 1
 fi
-DEST="$OUT/ncast-${VERSION}-fedora-${ARCH}.rpm"
+DEST="$OUT/ncast-${VERSION}-linux-rpm-${ARCH}.rpm"
 cp -v "$SRC" "$DEST"
 echo "Built: $DEST"

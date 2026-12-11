@@ -4,7 +4,7 @@
 
 - Rust stable with the target architecture.
 - Homebrew packages:
-  `gstreamer libnice pkg-config dylibbundler`.
+  `gstreamer libnice libnice-gstreamer pkg-config dylibbundler`.
 
 ## Build
 
@@ -26,11 +26,12 @@ dylibs are architecture-specific. CI uses `macos-latest` (arm64) and
 
 1. Builds `Ncast.app` with the GUI, sender, receiver, daemon and control CLI.
 2. Copies GStreamer plugin dylibs into `Contents/Resources/gstreamer-1.0`.
-3. Copies `gst-plugin-scanner` and verifies that WebRTC, VP8, Opus and an H.264
-   encoder plugin are present.
+3. Copies `gst-plugin-scanner` and verifies that WebRTC, libnice, VP8, Opus and
+   an H.264 encoder plugin are present.
 4. Runs `dylibbundler` on every executable, plugin and the scanner, placing
    dependencies in `Contents/Frameworks`.
-5. Removes duplicate `LC_RPATH` entries and normalizes plugin install names.
+5. Removes duplicate `LC_RPATH` entries from executables, plugins, the scanner
+   and Frameworks dylibs, then normalizes plugin install names.
 6. Ad-hoc signs the bundle (or uses `MACOS_SIGNING_IDENTITY` when supplied).
 7. Runs the packaged VP8 and H.264 self-tests.
 8. Creates the DMG.

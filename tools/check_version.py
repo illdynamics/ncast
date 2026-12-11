@@ -103,8 +103,8 @@ def main() -> int:
     if f'versionName "{semver}"' not in g:
         fail("Android versionName does not match")
     m = re.search(r"versionCode\s+(\d+)", g)
-    if not m or int(m.group(1)) < 4:
-        fail("Android versionCode must be at least 4 for this and later releases")
+    if not m or int(m.group(1)) < 5:
+        fail("Android versionCode must be at least 5 for this and later releases")
 
     # iOS XcodeGen project metadata.
     project = ROOT / "ios/project.yml"
@@ -113,8 +113,8 @@ def main() -> int:
     project_text = read(project)
     if f'MARKETING_VERSION: "{semver}"' not in project_text:
         fail("iOS MARKETING_VERSION does not match VERSION")
-    if 'CURRENT_PROJECT_VERSION: "4"' not in project_text:
-        fail("iOS CURRENT_PROJECT_VERSION must be at least 4")
+    if 'CURRENT_PROJECT_VERSION: "5"' not in project_text:
+        fail("iOS CURRENT_PROJECT_VERSION must be at least 5")
 
     print("All platform version metadata is consistent.")
     return 0

@@ -9,11 +9,11 @@ import sys
 from pathlib import Path
 
 EXPECTED = [
-    ("rpm", "fedora-x86_64"),
-    ("rpm", "fedora-aarch64"),
+    ("rpm", "linux-rpm-x86_64"),
+    ("rpm", "linux-rpm-arm64"),
     ("rpm", "nuxel-arm64"),
-    ("deb", "debian-amd64"),
-    ("deb", "debian-arm64"),
+    ("deb", "linux-deb-amd64"),
+    ("deb", "linux-deb-arm64"),
     ("exe", "windows-x86_64-setup"),
     ("dmg", "macos-arm64"),
     ("dmg", "macos-x86_64"),

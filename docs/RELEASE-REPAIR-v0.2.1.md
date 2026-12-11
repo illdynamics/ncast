@@ -1,6 +1,6 @@
 # Release repair — v0.2.1 candidate (2026-12-10)
 
-> **Historical record.** This document describes the v0.2.1 candidate. The current release is **v0.2.3**; see [README.md](../README.md) and [STATUS.md](STATUS.md) for current status.
+> **Historical record.** This document describes the v0.2.1 candidate. The current release is **v0.2.4**; see [README.md](../README.md) and [STATUS.md](STATUS.md) for current status.
 
 
 - Failed run: https://github.com/illdynamics/ncast/actions/runs/48656411917 (feature-branch Ncast CI, not a release workflow). Job 149545313685 stopped at `cargo fmt --all --check`; conformance, version-check and browser-lab passed. Clippy and Rust tests did not execute on that run.

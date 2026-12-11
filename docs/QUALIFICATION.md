@@ -1,4 +1,4 @@
-# Qualification Guide — v0.2.3
+# Qualification Guide — v0.2.4
 
 This guide lists every gate and how to reproduce it. A gate passes only when the
 command succeeds and the stated media evidence is present. The complete owner
@@ -57,19 +57,19 @@ Manual GUI check (owner):
 
 ```sh
 packaging/fedora/build-rpm.sh x86_64
-rpm -qpl dist/ncast-0.2.3-fedora-x86_64.rpm
-rpm -qpR dist/ncast-0.2.3-fedora-x86_64.rpm
+rpm -qpl dist/ncast-0.2.4-linux-rpm-x86_64.rpm
+rpm -qpR dist/ncast-0.2.4-linux-rpm-x86_64.rpm
 
 packaging/debian/build-deb.sh amd64
-dpkg-deb -I dist/ncast-0.2.3-debian-amd64.deb
-dpkg-deb -c dist/ncast-0.2.3-debian-amd64.deb
+dpkg-deb -I dist/ncast-0.2.4-linux-deb-amd64.deb
+dpkg-deb -c dist/ncast-0.2.4-linux-deb-amd64.deb
 ```
 
 Extract and run the packaged engine:
 
 ```sh
 TMP=$(mktemp -d)
-(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.3-fedora-x86_64.rpm | cpio -idm)
+(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.4-linux-rpm-x86_64.rpm | cpio -idm)
 "$TMP/usr/bin/ncast-recv" --selftest --codec vp8
 ```
 
@@ -77,7 +77,7 @@ Extract and run the Debian package:
 
 ```sh
 TMP=$(mktemp -d)
-dpkg-deb -x dist/ncast-0.2.3-debian-amd64.deb "$TMP"
+dpkg-deb -x dist/ncast-0.2.4-linux-deb-amd64.deb "$TMP"
 "$TMP/usr/bin/ncast-recv" --selftest --codec vp8
 ```
 

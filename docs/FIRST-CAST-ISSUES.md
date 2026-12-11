@@ -1,6 +1,6 @@
 # First-Cast Issue Log — v0.2.1
 
-> **Historical record.** This document describes the v0.2.1 candidate. The current release is **v0.2.3**; see [README.md](../README.md) and [STATUS.md](STATUS.md) for current status.
+> **Historical record.** This document describes the v0.2.1 candidate. The current release is **v0.2.4**; see [README.md](../README.md) and [STATUS.md](STATUS.md) for current status.
 
 
 Severity: Critical / High / Medium / Low. Status: Fixed / Open / Blocked.

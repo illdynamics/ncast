@@ -1,4 +1,4 @@
-# Security — Ncast v0.2.3
+# Security — Ncast v0.2.4
 
 ## Identity
 

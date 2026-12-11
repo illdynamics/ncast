@@ -1,10 +1,10 @@
-# Build — Linux (Fedora and Debian/Ubuntu, x86_64 / aarch64)
+# Build — Linux RPM and DEB (x86_64 / arm64)
 
 Ncast ships two desktop Linux package formats. Both use the same native engine
 and the same five binaries (`ncast-app`, `ncastd`, `ncastctl`, `ncast-recv`,
 `ncast-send`). The Nuxel package is separate; see [BUILD-NUXEL.md](BUILD-NUXEL.md).
 
-## Dependencies (Fedora RPM build)
+## Dependencies (Linux RPM build, Fedora-compatible)
 
 ```sh
 sudo dnf install git rust cargo gcc-c++ make rpm-build \
@@ -17,7 +17,7 @@ sudo dnf install git rust cargo gcc-c++ make rpm-build \
   gstreamer1-plugin-openh264 libnice-gstreamer1 pipewire-gstreamer
 ```
 
-## Dependencies (Debian/Ubuntu DEB build)
+## Dependencies (Linux DEB build, Debian/Ubuntu)
 
 ```sh
 sudo apt install build-essential pkg-config \
@@ -62,20 +62,20 @@ packaging/debian/build-deb.sh arm64
 ```
 
 The script builds the complete desktop/native binary set and writes
-`dist/ncast-0.2.3-debian-<arch>.deb`. The resulting package can be inspected
+`dist/ncast-0.2.4-linux-deb-<arch>.deb`. The resulting package can be inspected
 with `dpkg-deb -I` / `dpkg-deb -c` and installed with `sudo apt install ./…`.
 
 ## RPM
 
 ```sh
-packaging/linux/rpm/build-rpm.sh x86_64
+packaging/fedora/build-rpm.sh x86_64
 # or on ARM64:
-packaging/linux/rpm/build-rpm.sh arm64
+packaging/fedora/build-rpm.sh arm64
 ```
 
 The script archives the committed tree, builds in `rpmbuild`, selects the newly
 built main package, and writes
-`dist/ncast-0.2.3-fedora-<arch>.rpm`.
+`dist/ncast-0.2.4-linux-rpm-<arch>.rpm`.
 
 ## Screen capture
 

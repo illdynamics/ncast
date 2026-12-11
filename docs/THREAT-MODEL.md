@@ -1,4 +1,4 @@
-# Ncast threat model — v0.2.3
+# Ncast threat model — v0.2.4
 
 Scope: native Ncast sender/receiver, authenticated session service, local
 identity/trust store, WebRTC media and the GUI/CLI. No independent

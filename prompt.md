@@ -1,7 +1,7 @@
 # OPERATION PENGUIN FIRST CAST — v0.2.1 FINAL BETA
 
 
-> **Historical brief.** This was the v0.2.1 mission. The current release is **v0.2.3**; use the current release-engineering documentation.
+> **Historical brief.** This was the v0.2.1 mission. The current release is **v0.2.4**; use the current release-engineering documentation.
 
 Repository: https://github.com/illdynamics/ncast
 
@@ -144,9 +144,9 @@ After all mandatory functional acceptance criteria pass:
 
 Expected mandatory assets:
 
-- ncast-0.2.1-fedora-x86_64.rpm
-- ncast-0.2.1-fedora-aarch64.rpm
-- ncast-0.2.1-nuxel-aarch64.rpm
+- ncast-0.2.1-linux-rpm-x86_64.rpm
+- ncast-0.2.1-linux-rpm-arm64.rpm
+- ncast-0.2.1-nuxel-arm64.rpm
 - ncast-0.2.1-windows-x86_64-setup.exe
 - ncast-0.2.1-macos-arm64.dmg
 - ncast-0.2.1-macos-x86_64.dmg

@@ -1,13 +1,14 @@
-name: Ncast release
+name: Build Ncast — Linux, Windows, macOS, iOS and Android
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.3)'
+        description: 'Release tag (e.g. v0.2.4)'
         required: true
-        default: 'v0.2.3'
+        default: 'v0.2.4'
+  workflow_call:
 permissions:
   contents: read
 
@@ -17,19 +18,24 @@ concurrency:
 
 jobs:
   validate:
+    name: Validate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Validate version and tag
+      - name: Validate version metadata
+        run: python3 tools/check_version.py
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
+          set -euo pipefail
           V="$(cat VERSION)"
-          if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$V" != "$GITHUB_REF_NAME" ]; then
-            echo "Release must run on the matching version tag, not a branch" >&2
+          if [ "$V" != "$GITHUB_REF_NAME" ]; then
+            echo "VERSION $V does not match tag $GITHUB_REF_NAME" >&2
             exit 1
           fi
           if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$GITHUB_REF_NAME" ]; then
@@ -39,42 +45,407 @@ jobs:
           git fetch --no-tags origin main
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$V^{commit}")"
           git merge-base --is-ancestor HEAD origin/main
-          python3 tools/check_version.py
 
   qualification:
     needs: validate
     uses: ./.github/workflows/ci.yml
 
-  fedora:
+  ios:
+    name: iOS
     needs: qualification
-    uses: ./.github/workflows/build-fedora.yml
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_ANALYTICS: 1
+        run: brew install xcodegen
+      - name: Build XCFramework and unsigned IPA
+        run: packaging/ios/build-ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-ios
+          path: |
+            dist/ncast-*-ios-arm64-unsigned.ipa
+            dist/ncast-*-ios-xcframework.zip
+          if-no-files-found: error
 
-  debian:
+  macos_arm64:
+    name: macOS arm64 DMG
     needs: qualification
-    uses: ./.github/workflows/build-debian.yml
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Cache Homebrew downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release.yml') }}
+          restore-keys: |
+            brew-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install GStreamer and bundling tools
+        run: |
+          brew install --force-bottle gstreamer libnice libnice-gstreamer pkg-config dylibbundler \
+            || brew install gstreamer libnice libnice-gstreamer pkg-config dylibbundler
+          GST="$(brew --prefix gstreamer)/bin/gst-inspect-1.0"
+          "$GST" webrtcbin
+          "$GST" nicesrc
+          "$GST" vp8enc
+          "$GST" opusenc
+          "$GST" dtlssrtpenc
+      - name: Build application bundle and DMG
+        run: packaging/macos/build-dmg.sh arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-macos-arm64-dmg
+          path: dist/ncast-*-macos-arm64.dmg
+          if-no-files-found: error
 
-  nuxel:
+  macos_x86_64:
+    name: macOS x86_64 DMG
     needs: qualification
-    uses: ./.github/workflows/build-nuxel.yml
-
-  windows:
-    needs: qualification
-    uses: ./.github/workflows/build-windows.yml
-
-  macos:
-    needs: qualification
-    uses: ./.github/workflows/build-macos.yml
+    # Build on a native Intel runner so Homebrew GStreamer libraries match the
+    # requested architecture. macos-26-intel is the current Intel label.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - name: Cache Homebrew downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release.yml') }}
+          restore-keys: |
+            brew-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install GStreamer and bundling tools
+        run: |
+          brew install --force-bottle gstreamer libnice libnice-gstreamer pkg-config dylibbundler \
+            || brew install gstreamer libnice libnice-gstreamer pkg-config dylibbundler
+          GST="$(brew --prefix gstreamer)/bin/gst-inspect-1.0"
+          "$GST" webrtcbin
+          "$GST" nicesrc
+          "$GST" vp8enc
+          "$GST" opusenc
+          "$GST" dtlssrtpenc
+      - name: Build application bundle and DMG
+        run: packaging/macos/build-dmg.sh x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-macos-x86_64-dmg
+          path: dist/ncast-*-macos-x86_64.dmg
+          if-no-files-found: error
 
   android:
+    name: Android APK
     needs: qualification
-    uses: ./.github/workflows/build-android.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/26.3.11579264
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure Android SDK
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | sort | tail -n1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found on runner" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Build shared Rust core for Android
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang
+          CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang
+        run: |
+          cargo build --release --locked -p ncast-android \
+            --target aarch64-linux-android \
+            --target armv7-linux-androideabi \
+            --target x86_64-linux-android
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a \
+                   android/app/src/main/jniLibs/armeabi-v7a \
+                   android/app/src/main/jniLibs/x86_64
+          cp target/aarch64-linux-android/release/libncast_android.so android/app/src/main/jniLibs/arm64-v8a/
+          cp target/armv7-linux-androideabi/release/libncast_android.so android/app/src/main/jniLibs/armeabi-v7a/
+          cp target/x86_64-linux-android/release/libncast_android.so android/app/src/main/jniLibs/x86_64/
+      - name: Build debug APK (development signing)
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Normalize APK artifact name
+        run: |
+          V="$(sed 's/^v//' VERSION)"
+          mkdir -p dist
+          APK="$(find android/app/build/outputs/apk -name '*.apk' | head -n1)"
+          cp "$APK" "dist/ncast-${V}-android.apk"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-android-apk
+          path: dist/ncast-*-android.apk
+          if-no-files-found: error
 
-  ios:
+  linux_deb_arm64:
+    name: Linux DEB arm64
     needs: qualification
-    uses: ./.github/workflows/build-ios.yml
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian arm64 package in Debian trixie container
+        run: |
+          mkdir -p dist
+          docker run --rm -v "$PWD":/src -w /src \
+            -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            -e CARGO_TARGET_DIR=/tmp/ncast-target \
+            rust:1-trixie bash -c '
+            set -euo pipefail
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              git pkg-config build-essential dpkg-dev \
+              libglib2.0-dev libgstreamer1.0-dev \
+              libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+              libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev \
+              libxkbcommon-dev libwayland-dev \
+              libgl1-mesa-dev libegl1-mesa-dev
+            packaging/debian/build-deb.sh arm64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-deb-arm64
+          path: dist/ncast-*-linux-deb-arm64.deb
+          if-no-files-found: error
+
+  linux_deb_x86_64:
+    name: Linux DEB x86_64
+    needs: qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian amd64 package in Debian trixie container
+        run: |
+          mkdir -p dist
+          docker run --rm -v "$PWD":/src -w /src \
+            -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            -e CARGO_TARGET_DIR=/tmp/ncast-target \
+            rust:1-trixie bash -c '
+            set -euo pipefail
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              git pkg-config build-essential dpkg-dev \
+              libglib2.0-dev libgstreamer1.0-dev \
+              libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+              libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev \
+              libxkbcommon-dev libwayland-dev \
+              libgl1-mesa-dev libegl1-mesa-dev
+            packaging/debian/build-deb.sh amd64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-deb-amd64
+          path: dist/ncast-*-linux-deb-amd64.deb
+          if-no-files-found: error
+
+  linux_rpm_arm64:
+    name: Linux RPM arm64
+    needs: qualification
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux arm64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel \
+              glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel \
+              gstreamer1-plugins-bad-free-devel pkgconf-pkg-config
+            packaging/fedora/build-rpm.sh arm64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-rpm-arm64
+          path: dist/ncast-*-linux-rpm-arm64.rpm
+          if-no-files-found: error
+
+  linux_rpm_x86_64:
+    name: Linux RPM x86_64
+    needs: qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux x86_64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel \
+              glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel \
+              gstreamer1-plugins-bad-free-devel pkgconf-pkg-config
+            packaging/fedora/build-rpm.sh x86_64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-rpm-x86_64
+          path: dist/ncast-*-linux-rpm-x86_64.rpm
+          if-no-files-found: error
+
+  nuxel:
+    name: Nuxel RPM arm64
+    needs: qualification
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Nuxel arm64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel \
+              glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel \
+              gstreamer1-plugins-bad-free-devel pkgconf-pkg-config
+            packaging/nuxel/build-nuxel-rpm.sh
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-nuxel-arm64-rpm
+          path: dist/ncast-*-nuxel-arm64.rpm
+          if-no-files-found: error
+
+  windows:
+    name: Windows EXE x86_64
+    needs: qualification
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install GStreamer runtime and development SDK
+        shell: pwsh
+        run: |
+          $ver = "1.26.11"
+          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
+          Invoke-WebRequest "$base/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile runtime.msi
+          Start-Process msiexec.exe -Wait -ArgumentList "/i runtime.msi /qn /norestart"
+          Invoke-WebRequest "$base/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile devel.msi
+          Start-Process msiexec.exe -Wait -ArgumentList "/i devel.msi /qn /norestart"
+          choco install pkgconfiglite -y --no-progress
+          $root = [Environment]::GetEnvironmentVariable("GSTREAMER_1_0_ROOT_MSVC_X86_64", "Machine")
+          if (-not $root) { $root = "C:\gstreamer\1.0\msvc_x86_64" }
+          "PKG_CONFIG_PATH=$root\lib\pkgconfig" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$root\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Verify GStreamer development files
+        shell: pwsh
+        run: |
+          $root = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
+          Get-ChildItem "$root\lib\pkgconfig" | Select-Object -First 10
+          & "$root\bin\gst-inspect-1.0.exe" webrtcbin
+          & "$root\bin\gst-inspect-1.0.exe" vp8enc
+          & "$root\bin\gst-inspect-1.0.exe" opusenc
+      - name: Build application and CLI tools
+        run: cargo build --release --locked -p ncast-app -p ncast-send -p ncast-recv
+      - name: Stage application and bundled runtime
+        shell: pwsh
+        run: |
+          $root = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
+          Copy-Item target/release/ncast-app.exe packaging/windows/ncast-app.exe
+          Copy-Item target/release/ncast-send.exe packaging/windows/ncast-send.exe
+          Copy-Item target/release/ncast-recv.exe packaging/windows/ncast-recv.exe
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          New-Item -ItemType Directory -Force -Path packaging/windows/runtime | Out-Null
+          New-Item -ItemType Directory -Force -Path packaging/windows/runtime/lib/gstreamer-1.0 | Out-Null
+          Copy-Item "$root\bin\*.dll" packaging/windows/runtime/
+          $scanner = Get-ChildItem $root -Recurse -Filter gst-plugin-scanner.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($scanner) { Copy-Item $scanner.FullName packaging/windows/runtime/ } else { Write-Warning "gst-plugin-scanner.exe not found" }
+          Copy-Item "$root\bin\gst-inspect-1.0.exe" packaging/windows/runtime/
+          Copy-Item "$root\bin\gst-launch-1.0.exe" packaging/windows/runtime/
+          Copy-Item "$root\lib\gstreamer-1.0\*.dll" packaging/windows/runtime/lib/gstreamer-1.0/
+          Copy-Item "$root\share\gstreamer-1.0\plugins" packaging/windows/runtime/lib/gstreamer-1.0/ -Recurse -ErrorAction SilentlyContinue
+          Copy-Item "$root\lib\gstreamer-1.0\*.dll" dist/ -ErrorAction SilentlyContinue
+          Get-ChildItem packaging/windows/runtime/lib/gstreamer-1.0 | Select-Object -First 10
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y --no-progress
+      - name: Build installer
+        shell: cmd
+        working-directory: packaging/windows
+        run: |
+          call "C:\Program Files (x86)\NSIS\makensis.exe" ncast.nsi
+          move /Y ncast-*-windows-x86_64-setup.exe ..\..\dist\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-windows-x86_64-exe
+          path: dist/ncast-*-windows-x86_64-setup.exe
+          if-no-files-found: error
+
+  verify:
+    name: Verify release artifacts
+    needs: [ios, macos_arm64, macos_x86_64, android, linux_deb_arm64, linux_deb_x86_64, linux_rpm_arm64, linux_rpm_x86_64, nuxel, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ncast-*
+          merge-multiple: true
+          path: dist
+      - name: Inspect downloaded artifacts
+        run: ls -l dist
+      - name: Generate checksums and manifest
+        run: python3 tools/release_manifest.py "$(cat VERSION)" dist
+      - name: Verify checksums
+        run: cd dist && sha256sum --strict -c SHA256SUMS
 
   publish:
-    needs: [fedora, debian, nuxel, windows, macos, android, ios]
+    name: Publish latest release
+    needs: verify
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -99,7 +470,7 @@ jobs:
         run: |
           set -euo pipefail
           V="$(cat VERSION)"
-          if gh release view "$V" --json isDraft,isPrerelease > release-state.json 2>/dev/null; then
+          if gh release view "$V" --json isDraft > release-state.json 2>/dev/null; then
             test "$(jq -r '.isDraft' release-state.json)" = true || {
               echo "Refusing to overwrite an existing published release" >&2
               exit 1
