@@ -1,7 +1,9 @@
 # Build — Nuxel ARM64
 
 Nuxel is native mobile Linux. The Ncast Nuxel package must not contain Android
-userspace components, Google Play Services or a Linux 6.x-only requirement.
+userspace components, Google Play Services or a Linux 6.x-only requirement. This
+is the only Ncast package aimed at the mobile Nuxel OS; the `linux-rpm-*` and
+`linux-deb-*` packages are desktop packages.
 
 ## Build
 
@@ -17,7 +19,7 @@ dnf install git rust cargo gcc-c++ make rpm-build \
 packaging/nuxel/build-nuxel-rpm.sh
 ```
 
-The output is `dist/ncast-0.2.1-nuxel-aarch64.rpm`.
+The output is `dist/ncast-0.2.2-nuxel-arm64.rpm`.
 
 ## Runtime prerequisites on the device
 

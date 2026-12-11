@@ -21,11 +21,12 @@ $env:PATH = "$root\bin;$env:PATH"
 ## Build
 
 ```powershell
-cargo build --release --locked -p ncast-app
+cargo build --release --locked -p ncast-app -p ncast-send -p ncast-recv
 ```
 
-The GUI is the sender and receiver. `ncast-send`/`ncast-recv` are Unix-oriented
-CLI tools and are not packaged on Windows.
+The GUI is the primary sender/receiver. `ncast-send.exe` and `ncast-recv.exe`
+are also packaged so the bundled runtime can be self-tested and driven from the
+command line.
 
 ## Installer
 
@@ -33,6 +34,8 @@ Stage the runtime and build the installer:
 
 ```powershell
 Copy-Item target\release\ncast-app.exe packaging\windows\ncast-app.exe
+Copy-Item target\release\ncast-send.exe packaging\windows\ncast-send.exe
+Copy-Item target\release\ncast-recv.exe packaging\windows\ncast-recv.exe
 New-Item -ItemType Directory -Force packaging\windows\runtime\lib\gstreamer-1.0
 Copy-Item "$root\bin\*.dll" packaging\windows\runtime\
 Copy-Item "$root\bin\gst-plugin-scanner.exe" packaging\windows\runtime\

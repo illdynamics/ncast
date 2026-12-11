@@ -2,7 +2,7 @@
 
 ## Current state
 
-The v0.2.1 Android application is a **preview**. The JNI bridge exposes
+The v0.2.2 Android application is a **preview**. The JNI bridge exposes
 persistent identity, fingerprint and pairing-token helpers. It does **not** yet
 implement MediaProjection capture, a foreground media service, WebRTC media,
 Surface rendering or audio playback. Android casting is `BLOCKED`.

@@ -9,13 +9,17 @@ import sys
 from pathlib import Path
 
 EXPECTED = [
-    ("rpm", "fedora-x86_64"),
-    ("rpm", "fedora-aarch64"),
-    ("rpm", "nuxel-aarch64"),
+    ("rpm", "linux-rpm-x86_64"),
+    ("rpm", "linux-rpm-arm64"),
+    ("deb", "linux-deb-amd64"),
+    ("deb", "linux-deb-arm64"),
+    ("rpm", "nuxel-arm64"),
     ("exe", "windows-x86_64-setup"),
     ("dmg", "macos-arm64"),
     ("dmg", "macos-x86_64"),
     ("apk", "android"),
+    ("ipa", "ios-arm64-unsigned"),
+    ("zip", "ios-xcframework"),
 ]
 
 
@@ -37,7 +41,7 @@ def main() -> int:
     missing = []
     entries = []
     for kind, suffix in EXPECTED:
-        ext = {"rpm": "rpm", "exe": "exe", "dmg": "dmg", "apk": "apk"}[kind]
+        ext = {"rpm": "rpm", "deb": "deb", "exe": "exe", "dmg": "dmg", "apk": "apk", "ipa": "ipa", "zip": "zip"}[kind]
         name = f"ncast-{tag}-{suffix}.{ext}"
         path = artifact_dir / name
         if not path.exists() or path.stat().st_size == 0:

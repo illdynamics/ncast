@@ -1,8 +1,11 @@
 # Ncast Documentation
 
-Central technical and operational reference for **Ncast v0.2.1** (first-cast
+Central technical and operational reference for **Ncast v0.2.2** (first-cast
 beta). This revision reflects measured results, not planned functionality.
 Unqualified areas are labelled explicitly.
+
+Unqualified areas are labelled explicitly. The canonical owner test plan and
+maturity assessment is [../testing.md](../testing.md).
 
 ## Overview
 
@@ -38,6 +41,7 @@ Status vocabulary:
 | `ncast-daemon` (`ncastd`) | Local identity/pairing authority over a Unix socket |
 | `ncast-cli` (`ncastctl`) | Control client for `ncastd` |
 | `ncast-android` | Android JNI bridge for identity/pairing; media is not implemented |
+| `ncast-ios` | iOS C FFI bridge for identity/pairing; media is not implemented |
 | `web-receiver/lab` | Same-browser WebRTC laboratory, not a production receiver |
 | `reference/tcp-v0.1` | Historical TLS/TCP reference, not wire-compatible |
 
@@ -46,9 +50,9 @@ Status vocabulary:
 `ncast-media` creates independent sender and receiver sessions:
 
 - **Sender:** `videotestsrc`/screen source → `videoconvert`/`videoscale` →
-  VP8 (`vp8enc`) or H.264 (`openh264enc` + `h264parse`) → `rtpvp8pay`/
-  `rtph264pay` → `webrtcbin`; optional audio source → `opusenc` →
-  `rtpopuspay`.
+  VP8 (`vp8enc`) or H.264 (`openh264enc`, falling back to `x264enc` or
+  `avenc_h264`, then `h264parse`) → `rtpvp8pay`/`rtph264pay` → `webrtcbin`;
+  optional audio source → `opusenc` → `rtpopuspay`.
 - **Receiver:** `webrtcbin` source pad → `decodebin` → `videoconvert` →
   `autovideosink`/AppSink/fakesink; audio → `audioconvert` → `audioresample` →
   `autoaudiosink`/fakesink.
@@ -58,8 +62,9 @@ Status vocabulary:
 - The sender waits for media readiness before creating its offer so Opus caps
   are negotiated and the audio m-line is present.
 - Decoded buffer counters and pixel-change hashes are recorded on the decoded
-  pads. The receiver must produce at least 100 video buffers and 10 changing
-  frames in qualification.
+  pads. The hash intentionally ignores PTS/timing metadata, so a static image
+  cannot satisfy the motion gate. The receiver must produce at least 100 video
+  buffers and 10 genuinely changing frames in qualification.
 
 ### Source selection
 
@@ -150,9 +155,19 @@ The interop harness starts two independent processes and exercises VP8+Opus,
 H.264+Opus, video-only, wrong pairing secret, untrusted identity, wrong
 fingerprint and consent denial.
 
+## Packages
+
+- Desktop Linux: `linux-rpm-x86_64`, `linux-rpm-arm64`, `linux-deb-amd64`,
+  `linux-deb-arm64`.
+- Mobile Nuxel: `nuxel-arm64` RPM only.
+- Windows: x86_64 NSIS installer; macOS: arm64 and x86_64 DMGs.
+- Android: APK identity/pairing preview; iOS: unsigned IPA + XCFramework
+  identity/pairing preview.
+
 ## Known gaps
 
-- Android MediaProjection/WebRTC casting is not implemented.
+- Android MediaProjection/WebRTC casting and iOS media capture are not
+  implemented.
 - The production browser receiver is not implemented.
 - Adaptive bitrate and automatic reconnection are not implemented.
 - TCP signaling is not TLS-wrapped.

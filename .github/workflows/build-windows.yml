@@ -35,13 +35,16 @@ jobs:
           Get-ChildItem "$root\lib\pkgconfig" | Select-Object -First 10
           & "$root\bin\gst-inspect-1.0.exe" webrtcbin
           & "$root\bin\gst-inspect-1.0.exe" vp8enc
-      - name: Build application
-        run: cargo build --release --locked -p ncast-app
+          & "$root\bin\gst-inspect-1.0.exe" opusenc
+      - name: Build application and CLI tools
+        run: cargo build --release --locked -p ncast-app -p ncast-send -p ncast-recv
       - name: Stage application and bundled runtime
         shell: pwsh
         run: |
           $root = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
           Copy-Item target/release/ncast-app.exe packaging/windows/ncast-app.exe
+          Copy-Item target/release/ncast-send.exe packaging/windows/ncast-send.exe
+          Copy-Item target/release/ncast-recv.exe packaging/windows/ncast-recv.exe
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path packaging/windows/runtime | Out-Null
           New-Item -ItemType Directory -Force -Path packaging/windows/runtime/lib/gstreamer-1.0 | Out-Null

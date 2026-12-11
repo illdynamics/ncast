@@ -572,9 +572,13 @@ impl eframe::App for NcastApp {
 
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.add_space(2.0);
+            let status = match self.tab {
+                Tab::Receive => &self.receive.status,
+                _ => &self.cast.status,
+            };
             ui.horizontal(|ui| {
                 ui.label("Status:");
-                ui.monospace(&self.cast.status);
+                ui.monospace(status);
             });
             ui.add_space(2.0);
         });
@@ -907,50 +911,8 @@ fn receive_stats(ui: &mut egui::Ui, stats: &SessionStats) {
     }
 }
 
-#[cfg(target_os = "windows")]
-fn prepare_bundled_runtime() {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let plugins = dir.join("lib").join("gstreamer-1.0");
-            if plugins.is_dir() {
-                std::env::set_var("GST_PLUGIN_PATH", &plugins);
-            }
-            let scanner = dir.join("gst-plugin-scanner.exe");
-            if scanner.is_file() {
-                std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
-            }
-            let mut paths = vec![dir.to_path_buf()];
-            if let Some(old) = std::env::var_os("PATH") {
-                paths.extend(std::env::split_paths(&old));
-            }
-            if let Ok(joined) = std::env::join_paths(paths) {
-                std::env::set_var("PATH", joined);
-            }
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn prepare_bundled_runtime() {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(contents) = exe.parent().and_then(|p| p.parent()) {
-            let plugins = contents.join("Resources").join("gstreamer-1.0");
-            if plugins.is_dir() {
-                std::env::set_var("GST_PLUGIN_PATH", &plugins);
-            }
-            let scanner = contents.join("Resources").join("gst-plugin-scanner");
-            if scanner.is_file() {
-                std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
-            }
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn prepare_bundled_runtime() {}
-
 fn main() -> eframe::Result<()> {
-    prepare_bundled_runtime();
+    ncast_media::prepare_bundled_runtime();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1040.0, 760.0])

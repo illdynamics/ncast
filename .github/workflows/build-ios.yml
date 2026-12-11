@@ -1,0 +1,29 @@
+name: Ncast iOS build
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_ANALYTICS: 1
+        run: brew install xcodegen
+      - name: Build XCFramework and unsigned IPA
+        run: packaging/ios/build-ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-ios
+          path: |
+            dist/ncast-*-ios-arm64-unsigned.ipa
+            dist/ncast-*-ios-xcframework.zip
+          if-no-files-found: error

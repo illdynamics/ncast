@@ -44,6 +44,63 @@ pub fn init() -> Result<()> {
     Ok(())
 }
 
+/// Point GStreamer at the runtime bundled next to the executable.
+///
+/// The desktop installers place the plugin set under `lib/gstreamer-1.0` on
+/// Windows and under `Ncast.app/Contents/Resources/gstreamer-1.0` on macOS.
+/// Both the GUI and the command-line tools share this helper so a packaged
+/// `ncast-recv --selftest` behaves exactly like the GUI.
+pub fn prepare_bundled_runtime() {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let plugins = dir.join("lib").join("gstreamer-1.0");
+                if plugins.is_dir() {
+                    std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                }
+                let scanner = dir.join("gst-plugin-scanner.exe");
+                if scanner.is_file() {
+                    std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+                }
+                let mut paths = vec![dir.to_path_buf()];
+                if let Some(old) = std::env::var_os("PATH") {
+                    paths.extend(std::env::split_paths(&old));
+                }
+                if let Ok(joined) = std::env::join_paths(paths) {
+                    std::env::set_var("PATH", joined);
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            // Contents/MacOS/<binary> -> Contents
+            if let Some(contents) = exe.parent().and_then(|p| p.parent()) {
+                let plugins = contents.join("Resources").join("gstreamer-1.0");
+                if plugins.is_dir() {
+                    std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                }
+                let scanner = contents.join("Resources").join("gst-plugin-scanner");
+                if scanner.is_file() {
+                    std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+                }
+                let frameworks = contents.join("Frameworks");
+                if frameworks.is_dir() {
+                    let mut paths = vec![frameworks];
+                    if let Some(old) = std::env::var_os("DYLD_FALLBACK_LIBRARY_PATH") {
+                        paths.extend(std::env::split_paths(&old));
+                    }
+                    if let Ok(joined) = std::env::join_paths(paths) {
+                        std::env::set_var("DYLD_FALLBACK_LIBRARY_PATH", joined);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VideoCodec {
     Vp8,
@@ -310,11 +367,12 @@ fn mix_hash(hash: u64, byte: u8) -> u64 {
 }
 
 fn frame_hash(buffer: &gst::Buffer) -> u64 {
+    // Important: hash the pixel payload only. Mixing PTS (or other timing
+    // metadata) into this hash would make every frame look "changed" even for
+    // a completely static source, which would turn the qualification gate into
+    // a meaningless counter. Buffer length is included so a truncated frame
+    // cannot hash the same as a complete one.
     let mut hash = 0xcbf29ce484222325u64;
-    if let Some(pts) = buffer.pts() {
-        hash = mix_hash(hash, pts.nseconds() as u8);
-        hash = mix_hash(hash, (pts.nseconds() >> 8) as u8);
-    }
     if let Ok(map) = buffer.map_readable() {
         let data = map.as_slice();
         if !data.is_empty() {
@@ -324,6 +382,7 @@ fn frame_hash(buffer: &gst::Buffer) -> u64 {
             }
         }
         hash = mix_hash(hash, (data.len() & 0xff) as u8);
+        hash = mix_hash(hash, ((data.len() >> 8) & 0xff) as u8);
     }
     hash
 }
@@ -486,6 +545,20 @@ mod tests {
         let b = gst::Buffer::from_slice(vec![1u8; 64]);
         assert_ne!(frame_hash(&a), frame_hash(&b));
         assert_eq!(frame_hash(&a), frame_hash(&a));
+    }
+
+    #[test]
+    fn frame_hash_ignores_timing_metadata() {
+        gst::init().unwrap();
+        let mut a = gst::Buffer::from_slice(vec![7u8; 64]);
+        a.get_mut()
+            .unwrap()
+            .set_pts(gst::ClockTime::from_nseconds(1));
+        let mut b = gst::Buffer::from_slice(vec![7u8; 64]);
+        b.get_mut()
+            .unwrap()
+            .set_pts(gst::ClockTime::from_nseconds(999_999));
+        assert_eq!(frame_hash(&a), frame_hash(&b));
     }
 
     #[test]
