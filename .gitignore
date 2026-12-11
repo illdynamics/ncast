@@ -28,3 +28,10 @@ peers.json
 *.deb
 *.exe
 *.apk
+*.ipa
+*.xcframework
+*.xcworkspace
+/build/
+/ios/Ncast.xcodeproj/
+/ios/NcastCore.xcframework/
+/ios/Ncast/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png

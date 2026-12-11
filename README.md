@@ -31,9 +31,9 @@ service.
   pipeline encodes VP8 or H.264 video plus Opus audio; an independent
   receive-only pipeline depayloads, decodes and renders the result.
 - **Real decoded media, not status text.** Automated tests require at least 100
-  decoded video buffers, at least 10 pixel-changing frames and decoded Opus audio
-  buffers at the receiver. The GUI receives decoded RGBA frames and renders them
-  in the window.
+  decoded video buffers, at least 10 genuinely pixel-changing frames and
+  decoded Opus audio buffers at the receiver. The pixel-change hash ignores
+  timing metadata, so a static image cannot fake motion.
 - **Mutual authentication and pairing.** Fresh Ed25519-signed transcripts bind
   both identities, roles, version, session nonce, SDP and both DTLS
   fingerprints. First use requires a single-use 256-bit out-of-band pairing
@@ -47,12 +47,12 @@ service.
 - **Ethernet/Wi-Fi/routed IP.** Connections are ordinary IPv4, IPv6 or hostname
   TCP endpoints; no broadcast, subnet or interface name is hardcoded.
 
-## Status matrix
+## Maturity at a glance
 
 | Area | Status | Evidence / limitation |
 |---|---|---|
 | VP8 + Opus native send/receive | **RUNTIME_PASS** | Independent processes decode ≥100 changing frames and Opus audio |
-| H.264 + Opus native send/receive | **RUNTIME_PASS** | Same gate with `openh264enc`/decode |
+| H.264 + Opus native send/receive | **RUNTIME_PASS** | Same gate with `openh264enc`/`x264enc`/`avenc_h264` fallback |
 | Video-only VP8 session | **RUNTIME_PASS** | Automated interop case |
 | Pairing, mutual signatures, transcript binding | **RUNTIME_PASS** | Positive and negative automated cases |
 | Consent denial / wrong token / wrong fingerprint | **RUNTIME_PASS** | Automated rejection cases |
@@ -68,9 +68,9 @@ service.
 | Adaptive bitrate / automatic reconnect | **NOT IMPLEMENTED** | Fixed bitrate; a new session can be started manually |
 | ZeroTier / routed physical test | **NEEDS_OWNER_TEST** | No overlay peers available in the build environment |
 
-`READY_FOR_OWNER_BETA_TEST` is **not** claimed for all platforms. The Linux/Fedora
-casting core is ready for owner physical testing; Android media and the
-Windows/macOS runtime bundles have not completed functional qualification.
+`READY_FOR_OWNER_BETA_TEST` is claimed for the **Linux native casting core**, not
+for every package. Android/iOS media, and physical Windows/macOS/Nuxel
+qualification, are still incomplete.
 
 ## Install (v0.2.3 release artifacts)
 
@@ -95,11 +95,15 @@ Windows: run `ncast-0.2.3-windows-x86_64-setup.exe`.
 macOS: open the matching `.dmg` and drag `Ncast.app` to Applications.
 Android: `adb install ncast-0.2.3-android.apk` — **preview only**, casting is not
 yet implemented.
+iOS: `ncast-0.2.2-ios-arm64-unsigned.ipa` is an **unsigned preview**; sign it
+with your own Apple Developer identity before installing. The reusable Rust core
+is also shipped as `ncast-0.2.2-ios-xcframework.zip`.
 
 `ncast-0.2.3-fedora-x86_64.rpm` depends on the real GStreamer runtime:
 `gstreamer1`, `gstreamer1-plugins-base`, `gstreamer1-plugins-good`,
 `gstreamer1-plugins-bad-free`, `gstreamer1-plugin-openh264`,
-`libnice-gstreamer1` and `pipewire-gstreamer`.
+`libnice-gstreamer1` and `pipewire-gstreamer` on RPM distributions; the
+Debian/Ubuntu equivalents are declared in the package metadata.
 
 The Debian/Ubuntu packages require a distribution with GStreamer 1.26 or newer
 (Debian 13 trixie, Ubuntu 25.10 or newer). `ncast-0.2.3-debian-amd64.deb` /
@@ -133,6 +137,12 @@ Use `--audio test` for qualification and `--audio mic` for real microphone
 audio. Use `--source screen` for real screen capture (requires PipeWire/X11 on
 Linux, Graphics Capture on Windows, or ScreenCaptureKit support on macOS).
 
+**There is no system-wide cast icon in this release.** Ncast is not registered
+as a Chromecast/AirPlay target, and the cast button inside YouTube, VLC or a
+browser video player speaks a different protocol. Start the Ncast receiver, then
+press Cast in the Ncast app (or run `ncast-send`). You do not need to press both
+Send and Receive on the same machine: one device casts and the other receives.
+
 ## Verify the native media path
 
 ```sh
@@ -140,12 +150,13 @@ ncast-recv --selftest --codec vp8 --timeout 40
 ncast-recv --selftest --codec h264 --timeout 40
 ```
 
-A pass prints at least `video_buffers=100`, changing frames and audio buffers.
+A pass prints at least `video_buffers=100`, genuinely changing frames and audio
+buffers.
 
 ## Security and privacy
 
 - Ed25519 device identities persist in an OS-private directory with atomic
-  `0600` writes (Unix) and app-private storage (Android).
+  `0600` writes (Unix) and app-private storage (Android/iOS).
 - Pairing uses a 256-bit single-use secret, fresh challenges from both parties
   and an HMAC proof bound to both identities. Identity possession is proven by
   a separate Ed25519 signature.
@@ -165,9 +176,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) and
 
 The shared Rust core is `ncast-core`, `ncast-security`, `ncast-discovery`,
 `ncast-transport`, `ncast-media` and `ncast-session`. `ncast-app` is the desktop
-control plane, `ncast-send`/`ncast-recv` are the native CLI sender/receiver, and
-`ncast-android` is the Android JNI bridge. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+control plane, `ncast-send`/`ncast-recv` are the native CLI sender/receiver,
+`ncast-android` is the Android JNI bridge and `ncast-ios` is the iOS C FFI
+bridge. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Building and testing
 
@@ -184,12 +195,14 @@ authenticated handshake, and requires real decoded video/audio. It also proves
 that wrong pairing secrets, untrusted identities, wrong fingerprints and
 consent denial are rejected.
 
-Per-platform instructions: [Linux](docs/BUILD-LINUX.md) ·
+Per-platform instructions: [Linux RPM/DEB](docs/BUILD-LINUX.md) ·
 [Nuxel](docs/BUILD-NUXEL.md) · [Windows](docs/BUILD-WINDOWS.md) ·
-[macOS](docs/BUILD-MACOS.md) · [Android](docs/BUILD-ANDROID.md).
+[macOS](docs/BUILD-MACOS.md) · [Android](docs/BUILD-ANDROID.md) ·
+[iOS](docs/BUILD-IOS.md).
 
 ## Documentation
 
+- [Full test plan and maturity assessment](testing.md)
 - [Central documentation](docs/DOCUMENTATION.md)
 - [Owner test guide](docs/OWNER-TEST-v0.2.3.md)
 - [Architecture and diagrams](docs/ARCHITECTURE.md)
@@ -202,15 +215,16 @@ Per-platform instructions: [Linux](docs/BUILD-LINUX.md) ·
 
 ## Known limitations
 
-- Android media capture/WebRTC is not implemented in the current APK.
+- Android media capture/WebRTC and iOS media capture/WebRTC are not implemented.
 - Screen capture, microphone capture and physical multi-device interoperability
   require owner hardware testing; the build environment has no display.
-- Windows/macOS runtime bundling is implemented in CI but not physically tested
-  here.
+- Windows/macOS runtime bundling is implemented and self-tested in CI but not
+  physically tested on every OS version.
 - The browser receiver and adaptive-bitrate/automatic-reconnect features are not
   complete.
 - Packages are self-signed, development-signed or ad-hoc signed unless release
-  signing credentials are supplied; Gatekeeper/SmartScreen may warn.
+  signing credentials are supplied; Gatekeeper/SmartScreen may warn. The iOS
+  IPA is unsigned by design and must be signed by the user.
 
 ## License
 

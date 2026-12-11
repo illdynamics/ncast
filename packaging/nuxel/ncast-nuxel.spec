@@ -69,9 +69,9 @@ install -m 0755 target/release/ncast-recv %{buildroot}%{_bindir}/ncast-recv
 install -m 0755 target/release/ncast-send %{buildroot}%{_bindir}/ncast-send
 
 install -d %{buildroot}%{_datadir}/applications
-install -m 0644 packaging/fedora/ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
+install -m 0644 packaging/nuxel/org.ncast.Ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
 install -d %{buildroot}%{_datadir}/metainfo
-install -m 0644 packaging/fedora/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
+install -m 0644 packaging/nuxel/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 
 install -d %{buildroot}%{_datadir}/icons/hicolor/512x512/apps
 install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/ncast.png

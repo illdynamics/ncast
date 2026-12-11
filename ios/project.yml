@@ -1,0 +1,39 @@
+name: Ncast
+options:
+  bundleIdPrefix: org.ncast
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.2.3"
+    CURRENT_PROJECT_VERSION: "4"
+    SWIFT_VERSION: "5.0"
+targets:
+  Ncast:
+    type: application
+    platform: iOS
+    sources:
+      - path: Ncast
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.ncast
+        INFOPLIST_FILE: Ncast/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Ncast/NcastCore-Bridging-Header.h
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        DEVELOPMENT_TEAM: ""
+        ENABLE_BITCODE: NO
+        OTHER_LDFLAGS: "-framework Security"
+    dependencies:
+      - framework: NcastCore.xcframework
+        embed: false
+schemes:
+  Ncast:
+    build:
+      targets:
+        Ncast: all
+    run:
+      config: Debug
+    archive:
+      config: Release

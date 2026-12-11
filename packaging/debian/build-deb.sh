@@ -25,6 +25,10 @@ esac
 cargo build --release --locked \
   -p ncast-app -p ncast-daemon -p ncast-cli -p ncast-recv -p ncast-send
 
+# Respect CARGO_TARGET_DIR when CI builds inside a container with a
+# throw-away target directory outside the mounted source tree.
+TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 PKG="$STAGE/ncast"
@@ -39,7 +43,7 @@ install -d \
   "$PKG/usr/share/doc/ncast"
 
 for bin in ncast-app ncastd ncastctl ncast-recv ncast-send; do
-  install -m 0755 "target/release/$bin" "$PKG/usr/bin/$bin"
+  install -m 0755 "$TARGET_DIR/release/$bin" "$PKG/usr/bin/$bin"
 done
 
 install -m 0644 packaging/debian/ncast.desktop "$PKG/usr/share/applications/ncast.desktop"

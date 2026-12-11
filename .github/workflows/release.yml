@@ -36,6 +36,7 @@ jobs:
             echo "Dispatch tag does not match checked-out ref" >&2
             exit 1
           fi
+          git fetch --no-tags origin main
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$V^{commit}")"
           git merge-base --is-ancestor HEAD origin/main
           python3 tools/check_version.py
@@ -48,13 +49,13 @@ jobs:
     needs: qualification
     uses: ./.github/workflows/build-fedora.yml
 
-  nuxel:
-    needs: qualification
-    uses: ./.github/workflows/build-nuxel.yml
-
   debian:
     needs: qualification
     uses: ./.github/workflows/build-debian.yml
+
+  nuxel:
+    needs: qualification
+    uses: ./.github/workflows/build-nuxel.yml
 
   windows:
     needs: qualification
@@ -68,8 +69,12 @@ jobs:
     needs: qualification
     uses: ./.github/workflows/build-android.yml
 
+  ios:
+    needs: qualification
+    uses: ./.github/workflows/build-ios.yml
+
   publish:
-    needs: [fedora, nuxel, debian, windows, macos, android]
+    needs: [fedora, debian, nuxel, windows, macos, android, ios]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -102,11 +107,9 @@ jobs:
           else
             gh release create "$V" --verify-tag --draft \
               --title "Ncast $V" \
-              --notes "Verified $V release with Fedora, Debian/Ubuntu, Nuxel, Windows, macOS and Android artifacts. See docs/INSTALLATION.md and docs/RELEASE-ENGINEERING.md for qualification and signing limitations."
+              --notes "Verified $V release with Linux RPM/DEB, Nuxel, Windows, macOS, Android and iOS artifacts. See docs/INSTALLATION.md and docs/RELEASE-ENGINEERING.md for qualification and signing limitations."
           fi
-          gh release upload "$V" --clobber \
-            dist/*.rpm dist/*.deb dist/*.exe dist/*.dmg dist/*.apk \
-            dist/SHA256SUMS dist/release-manifest.json dist/sbom.json
+          gh release upload "$V" --clobber dist/*
       - name: Verify uploaded bytes before publication
         env:
           GH_TOKEN: ${{ github.token }}
@@ -115,7 +118,8 @@ jobs:
           V="$(cat VERSION)"
           mkdir -p verified-release
           gh release download "$V" --pattern '*' --dir verified-release
-          for f in dist/*.rpm dist/*.deb dist/*.exe dist/*.dmg dist/*.apk dist/SHA256SUMS dist/release-manifest.json dist/sbom.json; do
+          for f in dist/*; do
+            [ -f "$f" ] || continue
             cmp "$f" "verified-release/$(basename "$f")"
           done
           (cd verified-release && sha256sum --strict -c SHA256SUMS)

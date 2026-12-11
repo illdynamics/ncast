@@ -17,15 +17,18 @@ On Debian/Ubuntu install `gstreamer1.0-plugins-good`,
 `gstreamer1.0-plugins-bad`, `gstreamer1.0-libav` and `gstreamer1.0-nice`.
 
 On Fedora install `gstreamer1-plugins-good`, `gstreamer1-plugins-bad-free`,
-`gstreamer1-plugin-openh264` and `libnice-gstreamer1`.
+`gstreamer1-plugin-openh264` and `libnice-gstreamer1`. On Debian/Ubuntu install
+`gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`
+and `gstreamer1.0-nice`.
 
 If `nicesrc` is missing, ICE cannot connect. If `vp8dec` or `opusdec` is
 missing, the receiver cannot decode.
 
 ## H.264 fails but VP8 works
 
-Install the OpenH264 GStreamer plugin. `openh264enc` and the H.264 decoder are
-distributed separately from some base GStreamer packages.
+Ncast tries `openh264enc`, then `x264enc`, then `avenc_h264`. Install at least
+one of the OpenH264 plugin, `gst-plugins-good` (x264) or `gst-libav`. The H.264
+decoder is also distributed separately from some base GStreamer packages.
 
 ## Audio is missing
 
@@ -46,6 +49,19 @@ distributed separately from some base GStreamer packages.
 - macOS: grant Screen Recording permission in System Settings → Privacy &
   Security.
 - In CI/headless mode use `--source test` / `NCAST_CAPTURE=test`.
+
+## `libgstaudio-1.0.0.dylib does not exist. Try again` (macOS)
+
+This was the old dylibbundler prompt loop. Current builds add every Homebrew
+`lib/` and `lib/gstreamer-1.0/` directory as a bundler search path, bundle the
+plugin scanner and fail fast on a genuinely missing dependency. Rebuild with
+`packaging/macos/build-dmg.sh`; the DMG step also runs the packaged self-test.
+
+## Cast icon in a video player does nothing
+
+That icon is Chromecast/AirPlay/Miracast, not Ncast. Start the Ncast receiver and
+press **Cast** in Ncast (or run `ncast-send`). One device sends; the other
+receives. You do not press both Send and Receive on the same machine.
 
 ## Pairing token rejected
 

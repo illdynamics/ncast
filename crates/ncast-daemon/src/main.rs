@@ -235,7 +235,11 @@ fn pair_verify(
         &args.proof,
     ) {
         Ok(()) => {
-            let key = hex::encode(&args.identity_sender[0..8]);
+            // The canonical trust-store key is the full SHA-256 fingerprint,
+            // matching TrustStore::trust_identity used by the live session
+            // service. Truncating to 8 bytes made daemon-created trust records
+            // diverging from network-created ones and could collide.
+            let key = hex::encode(public_key_fingerprint(&args.identity_sender));
             let peer = TrustedPeer {
                 name: params
                     .get("name")

@@ -2670,6 +2670,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ncast-ios"
+version = "0.2.3"
+dependencies = [
+ "hex",
+ "ncast-core",
+ "ncast-security",
+ "serde_json",
+]
+
+[[package]]
 name = "ncast-media"
 version = "0.2.3"
 dependencies = [

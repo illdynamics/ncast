@@ -12,10 +12,13 @@
 rustup target add aarch64-apple-darwin   # Apple Silicon
 rustup target add x86_64-apple-darwin    # Intel
 packaging/macos/build-dmg.sh arm64
+# or on an Intel host:
+packaging/macos/build-dmg.sh x86_64
 ```
 
-On an Intel host, use `x86_64` and `build-dmg.sh x86_64`. The build must run on
-a matching architecture because the GStreamer dylibs are architecture-specific.
+The build must run on a matching architecture because the Homebrew GStreamer
+dylibs are architecture-specific. CI uses `macos-latest` (arm64) and
+`macos-26-intel` (Intel).
 
 ## Bundling
 
@@ -40,5 +43,6 @@ the bundle before initializing GStreamer.
 Add Screen Recording and Microphone permissions in System Settings → Privacy &
 Security. The app declares usage strings in `Info.plist`.
 
-Physical packet capture/install is an owner test. The build environment cannot
-run macOS.
+Physical install and capture is an owner test. The CI build is display-less, but
+the bundled headless self-test still exercises the real WebRTC/VP8/H.264/Opus
+decode path.

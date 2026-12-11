@@ -385,15 +385,11 @@ fn build_video_bin(config: &MediaConfig) -> Result<gst::Bin> {
     let bitrate = config.bitrate_kbps.max(100) * 1000;
     let (encoder, payloader) = match config.codec {
         VideoCodec::Vp8 => (
-            format!(
-                "vp8enc deadline=1 target-bitrate={bitrate} cpu-used=8 keyframe-max-dist=120"
-            ),
+            format!("vp8enc deadline=1 target-bitrate={bitrate} cpu-used=8 keyframe-max-dist=120"),
             "rtpvp8pay pt=96".to_string(),
         ),
         VideoCodec::H264 => (
-            format!(
-                "openh264enc bitrate={bitrate} complexity=low gop-size=120 ! h264parse config-interval=-1"
-            ),
+            h264_encoder_description(config.bitrate_kbps.max(100))?,
             "rtph264pay pt=96 config-interval=-1 aggregate-mode=zero-latency".to_string(),
         ),
     };
@@ -415,6 +411,32 @@ fn build_audio_bin(config: &MediaConfig) -> Result<gst::Bin> {
          opusenc bitrate=64000 ! rtpopuspay pt=97"
     );
     gst::parse::bin_from_description(&description, true).map_err(gst_err)
+}
+
+/// Pick an available H.264 encoder. Homebrew/macOS and the Windows MSI do not
+/// necessarily ship `openh264enc`; fall back to x264 (GStreamer good) and then
+/// libav's `avenc_h264` before giving up. This keeps the same H.264 RTP path on
+/// every platform while respecting each distribution's plugin set.
+fn h264_encoder_description(bitrate_kbps: u32) -> Result<String> {
+    let bitrate_bps = bitrate_kbps.max(100) * 1000;
+    if factory_exists("openh264enc") {
+        Ok(format!(
+            "openh264enc bitrate={bitrate_bps} complexity=low gop-size=120 ! h264parse config-interval=-1"
+        ))
+    } else if factory_exists("x264enc") {
+        Ok(format!(
+            "x264enc bitrate={bitrate_kbps} speed-preset=ultrafast tune=zerolatency key-int-max=120 ! h264parse config-interval=-1"
+        ))
+    } else if factory_exists("avenc_h264") {
+        Ok(format!(
+            "avenc_h264 bitrate={bitrate_bps} gop-size=120 ! h264parse config-interval=-1"
+        ))
+    } else {
+        Err(MediaError::Unsupported(
+            "no H.264 encoder plugin (install gstreamer1-plugin-openh264, gst-plugins-good/x264enc, or gst-libav)"
+                .into(),
+        ))
+    }
 }
 
 fn video_source_description(config: &MediaConfig) -> Result<String> {

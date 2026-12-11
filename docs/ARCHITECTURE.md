@@ -153,7 +153,7 @@ stateDiagram-v2
 ```mermaid
 flowchart LR
   subgraph Home[Ordinary IP network]
-    F[Fedora x86_64/aarch64]
+    F[Linux RPM/DEB x86_64/arm64]
     N[Nuxel ARM64]
     W[Windows x86_64]
     M[macOS arm64/x86_64]

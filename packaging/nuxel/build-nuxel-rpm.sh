@@ -32,6 +32,6 @@ if [ -z "$SRC" ]; then
   echo "rpmbuild produced no main package" >&2
   exit 1
 fi
-DEST="$OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
+DEST="$OUT/ncast-${VERSION}-nuxel-arm64.rpm"
 cp -v "$SRC" "$DEST"
 echo "Built: $DEST"

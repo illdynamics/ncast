@@ -1,6 +1,10 @@
 # Build — Linux (Fedora and Debian/Ubuntu, x86_64 / aarch64)
 
-## Dependencies (Fedora)
+Ncast ships two desktop Linux package formats. Both use the same native engine
+and the same five binaries (`ncast-app`, `ncastd`, `ncastctl`, `ncast-recv`,
+`ncast-send`). The Nuxel package is separate; see [BUILD-NUXEL.md](BUILD-NUXEL.md).
+
+## Dependencies (Fedora RPM build)
 
 ```sh
 sudo dnf install git rust cargo gcc-c++ make rpm-build \
@@ -11,6 +15,18 @@ sudo dnf install git rust cargo gcc-c++ make rpm-build \
   gstreamer1-plugins-bad-free-devel pkgconf-pkg-config \
   gstreamer1-plugins-good gstreamer1-plugins-bad-free \
   gstreamer1-plugin-openh264 libnice-gstreamer1 pipewire-gstreamer
+```
+
+## Dependencies (Debian/Ubuntu DEB build)
+
+```sh
+sudo apt install build-essential pkg-config \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  libgstreamer-plugins-extra1.0-dev libgstreamer-plugins-bad1.0-dev \
+  libnice-dev libxkbcommon-dev libx11-dev libxrandr-dev libxinerama-dev \
+  libxcursor-dev libxi-dev libgl1-mesa-dev libwayland-dev \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice \
+  gstreamer1.0-tools gstreamer1.0-libav
 ```
 
 ## Build and test
@@ -52,9 +68,9 @@ with `dpkg-deb -I` / `dpkg-deb -c` and installed with `sudo apt install ./…`.
 ## RPM
 
 ```sh
-packaging/fedora/build-rpm.sh x86_64
+packaging/linux/rpm/build-rpm.sh x86_64
 # or on ARM64:
-packaging/fedora/build-rpm.sh aarch64
+packaging/linux/rpm/build-rpm.sh arm64
 ```
 
 The script archives the committed tree, builds in `rpmbuild`, selects the newly
@@ -63,8 +79,8 @@ built main package, and writes
 
 ## Screen capture
 
-- Wayland/PipeWire: install `pipewire-gstreamer`; optionally set
-  `NCAST_PIPEWIRE_NODE=<id>`.
+- Wayland/PipeWire: install `pipewire-gstreamer` (RPM) or
+  `gstreamer1.0-pipewire` (DEB); optionally set `NCAST_PIPEWIRE_NODE=<id>`.
 - X11 fallback: ensure `DISPLAY` is set and `ximagesrc` is installed.
 - Test pattern: `NCAST_CAPTURE=test` or `--source test`.
 

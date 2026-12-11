@@ -1,7 +1,8 @@
 # Interoperability matrix — v0.2.3
 
 This matrix separates implemented software paths from physical qualification.
-A blank or owner-test cell is not a software pass.
+A blank or owner-test cell is not a software pass. The full test plan is
+[../testing.md](../testing.md).
 
 | Sender → Receiver | Signaling/auth | Video | Audio | Package | Evidence |
 |---|---|---|---|---|---|
@@ -34,4 +35,5 @@ All Ncast native peers use the same `ncast-session` handshake:
 
 Only native Ncast peers implement this handshake today. Browser WebRTC itself
 is standard, but the production browser receiver (including the Ncast
-authentication handshake) is not implemented.
+authentication handshake) is not implemented. Android and iOS currently exercise
+the identity/pairing primitives only.

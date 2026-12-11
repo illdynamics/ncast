@@ -1,13 +1,13 @@
 # Verification status — v0.2.3 first-cast beta
 
-Date: 2026-12-11. Environment: Fedora 43 x86_64, Rust 1.100.1, GStreamer
-1.26.11 with `webrtcbin`, libnice and OpenH264, Python 3.11, no display server,
-no second physical machine.
+Date: 2026-12-11. Environment: Linux x86_64, Rust stable, GStreamer 1.26+ with
+`webrtcbin`, libnice and an H.264 encoder, Python 3.12, no display server and no
+second physical machine unless noted.
 
 This document records **measured** results. It does not treat compilation as
-proof of casting.
+proof of casting. The full owner test plan is [../testing.md](../testing.md).
 
-## Automated results
+## Automated results (Linux native engine)
 
 | Check | Result |
 |---|---|
@@ -31,9 +31,9 @@ single-use pairing token.
 
 | Case | Receiver result |
 |---|---|
-| VP8 + Opus | 100 decoded video buffers, 99 changed frames, 166 audio buffers, 1280x720, transcript verified |
-| H.264 + Opus | 100 decoded video buffers, 99 changed frames, 168 audio buffers, 1280x720, transcript verified |
-| VP8 video-only | 100 decoded video buffers, 99 changed frames, no audio (expected) |
+| VP8 + Opus | ≥100 decoded video buffers, ≥10 changed frames, audio buffers, transcript verified |
+| H.264 + Opus | ≥100 decoded video buffers, ≥10 changed frames, audio buffers, transcript verified |
+| VP8 video-only | ≥100 decoded video buffers, no audio (expected) |
 | Wrong pairing secret | sender exit 1, receiver exit 1 |
 | Untrusted identity without token | sender exit 1, receiver exit 1 |
 | Wrong receiver fingerprint | sender exit 1, receiver exit 1 |
@@ -66,6 +66,7 @@ single-use pairing token.
 | Windows install/launch/capture | NEEDS_OWNER_TEST |
 | macOS install/launch/ScreenCaptureKit capture | NEEDS_OWNER_TEST |
 | Android casting | BLOCKED: APK has identity/pairing preview only |
+| iOS casting | NOT IMPLEMENTED: preview IPA/XCFramework only |
 | Nuxel S10+ casting | NEEDS_OWNER_TEST (same Linux engine; runtime packages unverified on Nuxel) |
 | Native-to-browser receiver | NOT IMPLEMENTED |
 | ZeroTier / routed private network | NEEDS_OWNER_TEST (no overlay peers) |
@@ -74,7 +75,7 @@ single-use pairing token.
 
 ## Classification
 
-**PARTIAL — Linux/Fedora casting core ready for owner physical testing; not
+**PARTIAL — Linux desktop casting core ready for owner physical testing; not
 READY_FOR_OWNER_BETA_TEST across all platforms.** The remaining blockers are
-software gaps (Android media, production browser receiver, TLS signaling,
-adaptive reconnect) and physical hardware tests, not media-engine failures.
+software gaps (Android/iOS media, production browser receiver, TLS signaling,
+adaptive reconnect) and physical hardware tests, not Linux media-engine failures.

@@ -3,13 +3,14 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - cs/ncast-first-cast-v0.2.0
-      - cs/v0.2.3-add-debian-release
+      - main
+      - 'cs/**'
     paths:
       - VERSION
       - Cargo.toml
       - Cargo.lock
       - 'crates/**'
+      - 'ios/**'
       - 'android/**'
       - 'packaging/**'
       - '.github/workflows/**'
@@ -25,12 +26,12 @@ jobs:
   fedora:
     needs: qualification
     uses: ./.github/workflows/build-fedora.yml
-  nuxel:
-    needs: qualification
-    uses: ./.github/workflows/build-nuxel.yml
   debian:
     needs: qualification
     uses: ./.github/workflows/build-debian.yml
+  nuxel:
+    needs: qualification
+    uses: ./.github/workflows/build-nuxel.yml
   windows:
     needs: qualification
     uses: ./.github/workflows/build-windows.yml
@@ -40,8 +41,11 @@ jobs:
   android:
     needs: qualification
     uses: ./.github/workflows/build-android.yml
+  ios:
+    needs: qualification
+    uses: ./.github/workflows/build-ios.yml
   verify:
-    needs: [fedora, nuxel, debian, windows, macos, android]
+    needs: [fedora, debian, nuxel, windows, macos, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

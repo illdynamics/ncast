@@ -10,7 +10,8 @@ verifies:
 - Debian/Ubuntu `control.in` version placeholder and AppStream releases,
 - macOS `CFBundleShortVersionString` / `CFBundleVersion`,
 - Windows NSIS `VERSION`,
-- Android `versionName` and monotonically increasing `versionCode`.
+- Android `versionName` and monotonically increasing `versionCode`,
+- iOS `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`.
 
 Do not downgrade or re-bump during qualification. The current feature branch is
 `cs/v0.2.3-add-debian-release`.
@@ -43,6 +44,10 @@ publishing. `release.yml` reuses CI, builds all packages, stages a draft
 release, downloads and compares the uploaded bytes, verifies `SHA256SUMS`, and
 only then publishes a verified, non-prerelease release marked as **Latest**.
 
+The Debian jobs run the packaged `ncast-recv --selftest` for VP8 and H.264. The
+macOS script also runs the bundled self-test before creating the DMG, which is
+the guard against a regression of the `libgstaudio` bundling hang.
+
 ## Signing
 
 - Fedora/Nuxel RPMs: no GPG signing configured in CI.
@@ -53,8 +58,10 @@ only then publishes a verified, non-prerelease release marked as **Latest**.
 - Android: debug signing unless a persistent release keystore is configured.
   The debug signature differs from v0.1.0; reinstalling over v0.1.0 may require
   uninstalling and can lose app-private data.
+- iOS: the IPA is intentionally unsigned. Sign it with an Apple Developer
+  identity/provisioning profile before installing on a device.
 
-Never commit keys or tokens.
+Never commit keys, tokens or signing identities.
 
 ## Release procedure
 
@@ -98,6 +105,7 @@ writing:
   not physically verified.
 - The production browser receiver, TLS signaling and adaptive reconnect are not
   complete.
+- Physical Windows/macOS/Nuxel and cross-device tests remain owner gates.
 
 Do not publish a release that claims all-platform functional readiness until
 these are resolved. A Linux desktop owner-test release can be published with
