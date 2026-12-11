@@ -1,4 +1,5 @@
 %global appname ncast
+%define debug_package %{nil}
 Name:           ncast
 Version:        0.2.1
 Release:        1%{?dist}

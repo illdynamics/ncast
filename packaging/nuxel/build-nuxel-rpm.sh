@@ -26,9 +26,12 @@ rpmbuild \
 
 OUT="$REPO_ROOT/dist"
 mkdir -p "$OUT"
-find "$TOP/RPMS" -name '*.rpm' -exec cp -v {} "$OUT/" \;
-SRC="$(find "$OUT" -name 'ncast-*.rpm' ! -name 'ncast-debug*' ! -name '*src.rpm' | head -n1)"
-if [ -n "$SRC" ]; then
-  mv -f "$SRC" "$OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
-  echo "Built: $OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
+SRC="$(find "$TOP/RPMS" -name "ncast-${VERSION}-*.rpm" \
+  ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*src.rpm' | head -n1)"
+if [ -z "$SRC" ]; then
+  echo "rpmbuild produced no main package" >&2
+  exit 1
 fi
+DEST="$OUT/ncast-${VERSION}-nuxel-aarch64.rpm"
+cp -v "$SRC" "$DEST"
+echo "Built: $DEST"
