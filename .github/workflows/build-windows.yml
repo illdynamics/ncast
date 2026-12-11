@@ -46,7 +46,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path packaging/windows/runtime | Out-Null
           New-Item -ItemType Directory -Force -Path packaging/windows/runtime/lib/gstreamer-1.0 | Out-Null
           Copy-Item "$root\bin\*.dll" packaging/windows/runtime/
-          Copy-Item "$root\bin\gst-plugin-scanner.exe" packaging/windows/runtime/
+          $scanner = Get-ChildItem $root -Recurse -Filter gst-plugin-scanner.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($scanner) { Copy-Item $scanner.FullName packaging/windows/runtime/ } else { Write-Warning "gst-plugin-scanner.exe not found" }
           Copy-Item "$root\bin\gst-inspect-1.0.exe" packaging/windows/runtime/
           Copy-Item "$root\bin\gst-launch-1.0.exe" packaging/windows/runtime/
           Copy-Item "$root\lib\gstreamer-1.0\*.dll" packaging/windows/runtime/lib/gstreamer-1.0/

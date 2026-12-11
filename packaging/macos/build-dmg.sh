@@ -42,12 +42,12 @@ done
 if [ -n "$SCANNER" ]; then cp "$SCANNER" "$CONTENTS/Resources/gst-plugin-scanner"; fi
 
 if command -v dylibbundler >/dev/null 2>&1; then
-  dylibbundler -od -b -x "$CONTENTS/MacOS/ncast-app" \
+  dylibbundler -od -of -b -x "$CONTENTS/MacOS/ncast-app" \
     -d "$CONTENTS/Frameworks" -p "@executable_path/../Frameworks" >/dev/null
   if [ -d "$CONTENTS/Resources/gstreamer-1.0" ]; then
     for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
       [ -e "$plugin" ] || continue
-      dylibbundler -od -b -x "$plugin" \
+      dylibbundler -od -of -b -x "$plugin" \
         -d "$CONTENTS/Frameworks" -p "@loader_path/../../Frameworks" >/dev/null || true
     done
   fi
