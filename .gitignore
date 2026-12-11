@@ -25,6 +25,7 @@ peers.json
 /packaging/*.tar.gz
 *.dmg
 *.rpm
+*.deb
 *.exe
 *.apk
 *.ipa

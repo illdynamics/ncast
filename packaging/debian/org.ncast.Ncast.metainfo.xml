@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ncast.Ncast</id>
+  <name>Ncast</name>
+  <summary>Independent, local-first casting across ordinary IP networks</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <description>
+    <p>
+      Ncast is an independent, local-first casting system. It owns device
+      identity, pairing, authenticated session negotiation and media transport,
+      and it carries real video and audio over DTLS-SRTP without a mandatory
+      proprietary casting ecosystem or cloud service.
+    </p>
+  </description>
+  <launchable type="desktop-id">ncast.desktop</launchable>
+  <url type="homepage">https://github.com/illdynamics/ncast</url>
+  <url type="bugtracker">https://github.com/illdynamics/ncast/issues</url>
+  <developer_name>Ncast contributors</developer_name>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Network</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.2.3" date="2026-12-11"/>
+    <release version="0.2.1" date="2026-12-10"/>
+    <release version="0.1.0" date="2026-12-10"/>
+  </releases>
+</component>

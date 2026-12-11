@@ -1,7 +1,7 @@
 %global appname ncast
 %define debug_package %{nil}
 Name:           ncast
-Version:        0.2.2
+Version:        0.2.3
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks (Nuxel)
 License:        Proprietary
@@ -94,10 +94,8 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
-* Fri Dec 11 2026 Ncast contributors - 0.2.2-1
-- Split Linux releases into RPM and Debian packages for x86_64 and arm64.
-- Keep the dedicated Nuxel arm64 mobile package.
-- Fix macOS runtime bundling and add an unsigned iOS preview build.
+* Thu Dec 11 2026 Ncast contributors - 0.2.3-1
+- Add Debian/Ubuntu packages and ship the v0.2.3 release.
 
 * Thu Dec 10 2026 Ncast contributors - 0.2.1-1
 - First-cast beta candidate; CI formatting and version synchronization.

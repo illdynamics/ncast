@@ -1,0 +1,26 @@
+Package: ncast
+Version: @VERSION@
+Section: video
+Priority: optional
+Architecture: @ARCH@
+Installed-Size: @INSTALLED_SIZE@
+Maintainer: Ncast contributors <net.rvp@gmail.com>
+Homepage: https://github.com/illdynamics/ncast
+Depends: libc6, libgcc-s1, libstdc++6, libglib2.0-0,
+ libgstreamer1.0-0 (>= 1.26), libgstreamer-plugins-base1.0-0 (>= 1.26),
+ gstreamer1.0-plugins-base, gstreamer1.0-plugins-good,
+ gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-nice,
+ gstreamer1.0-pipewire, libxkbcommon0, libgl1, libegl1, libx11-6,
+ libxcursor1, libxrandr2, libxinerama1, libxi6, libwayland-client0
+Recommends: pipewire
+Description: Independent, local-first casting for ordinary IP networks
+ Ncast is an independent, local-first casting system that runs over ordinary
+ IP networks (Ethernet, Wi-Fi, routed private networks and ZeroTier) without a
+ mandatory proprietary casting ecosystem or Ncast cloud.
+ .
+ This package contains the Ncast desktop application plus the native daemon
+ (ncastd), control client (ncastctl), native sender (ncast-send) and native
+ receiver/self-test (ncast-recv). The shared protocol is ncast.control.v1.
+ Screen and microphone capture are permission-gated and use the platform's
+ native capture facilities; see the documentation for the capabilities
+ currently enabled for this build.

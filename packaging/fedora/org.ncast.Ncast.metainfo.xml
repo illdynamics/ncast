@@ -13,9 +13,9 @@
       requiring Google Cast, AirPlay, Miracast or a mandatory cloud service.
     </p>
     <p>
-      This build provides the real authenticated WebRTC sender/receiver
-      (VP8 or H.264 video with Opus audio), identity, pairing, consent and
-      trusted-device management. Screen and audio capture are permission-gated.
+      This build provides the shared Ncast control plane (identity, discovery,
+      pairing, trusted devices and session configuration). Platform-specific
+      screen and audio capture is permission-gated and documented separately.
     </p>
   </description>
   <launchable type="desktop-id">ncast.desktop</launchable>
@@ -23,7 +23,8 @@
     <binary>ncast-app</binary>
   </provides>
   <releases>
-    <release version="0.2.2" date="2026-12-11"/>
+    <release version="0.2.3" date="2026-12-11"/>
+    <release version="0.2.1" date="2026-12-10"/>
     <release version="0.1.0" date="2026-12-10"/>
   </releases>
 </component>

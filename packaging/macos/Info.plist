@@ -9,9 +9,9 @@
     <key>CFBundleIdentifier</key>
     <string>org.ncast.Ncast</string>
     <key>CFBundleVersion</key>
-    <string>0.2.2</string>
+    <string>0.2.3</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.2</string>
+    <string>0.2.3</string>
     <key>CFBundleExecutable</key>
     <string>ncast-app</string>
     <key>CFBundleIconFile</key>

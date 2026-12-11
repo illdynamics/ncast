@@ -1,6 +1,6 @@
 # Ncast Architecture
 
-This document describes the **implemented v0.2.2 architecture**. Diagrams show
+This document describes the **implemented v0.2.3 architecture**. Diagrams show
 the real sender/receiver and authenticated session paths. Android media and the
 production browser receiver are called out as gaps, not as completed flows.
 

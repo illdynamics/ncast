@@ -23,9 +23,12 @@ concurrency:
 jobs:
   qualification:
     uses: ./.github/workflows/ci.yml
-  linux-rpm:
+  fedora:
     needs: qualification
-    uses: ./.github/workflows/build-linux.yml
+    uses: ./.github/workflows/build-fedora.yml
+  debian:
+    needs: qualification
+    uses: ./.github/workflows/build-debian.yml
   nuxel:
     needs: qualification
     uses: ./.github/workflows/build-nuxel.yml
@@ -42,7 +45,7 @@ jobs:
     needs: qualification
     uses: ./.github/workflows/build-ios.yml
   verify:
-    needs: [linux-rpm, nuxel, windows, macos, android, ios]
+    needs: [fedora, debian, nuxel, windows, macos, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

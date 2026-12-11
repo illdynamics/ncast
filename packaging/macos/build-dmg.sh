@@ -42,7 +42,7 @@ if [ -z "$GST_PREFIX" ] || [ ! -d "$GST_PREFIX/lib/gstreamer-1.0" ]; then
 fi
 
 PREFIXES=("$BREW_PREFIX")
-for formula in gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice opus libvpx x264 openh264; do
+for formula in gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice libnice-gstreamer opus libvpx x264 openh264; do
   p="$(brew --prefix "$formula" 2>/dev/null || true)"
   if [ -n "$p" ] && [ -d "$p" ]; then
     PREFIXES+=("$p")
@@ -63,7 +63,7 @@ if [ "$COPIED" -ne 1 ]; then
 fi
 
 # Fail early if the plugin set cannot actually perform the Ncast media path.
-for required in libgstwebrtc libgstvpx libgstopus libgstcoreelements; do
+for required in libgstwebrtc libgstnice libgstvpx libgstopus libgstcoreelements; do
   if ! ls "$CONTENTS/Resources/gstreamer-1.0/${required}"*.dylib >/dev/null 2>&1; then
     echo "required GStreamer plugin missing: ${required}" >&2
     exit 1
@@ -122,6 +122,38 @@ for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
   run_bundler "$plugin" "@executable_path/../Frameworks"
 done
 run_bundler "$CONTENTS/Resources/gst-plugin-scanner" "@executable_path/../Frameworks"
+
+
+# dylibbundler may add the same LC_RPATH more than once. Modern dyld refuses
+# to load a dylib whose LC_RPATH list contains duplicates, which silently
+# removes required GStreamer plugins. Normalize every bundled Mach-O file.
+dedupe_rpaths() {
+  local file="$1" path count
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    count=$(otool -l "$file" | awk '/LC_RPATH/{getline; getline; sub(/^ *path /,""); sub(/ \(offset.*/,""); print}' | grep -Fxc "$path" || true)
+    if [ "$count" -gt 1 ]; then
+      while [ "$count" -gt 0 ]; do
+        install_name_tool -delete_rpath "$path" "$file" >/dev/null 2>&1 || break
+        count=$(otool -l "$file" | awk '/LC_RPATH/{getline; getline; sub(/^ *path /,""); sub(/ \(offset.*/,""); print}' | grep -Fxc "$path" || true)
+      done
+      install_name_tool -add_rpath "$path" "$file"
+    fi
+  done < <(otool -l "$file" | awk '/LC_RPATH/{getline; getline; sub(/^ *path /,""); sub(/ \(offset.*/,""); print}')
+}
+
+for binary in "$CONTENTS/MacOS/"*; do
+  dedupe_rpaths "$binary"
+done
+for library in "$CONTENTS/Frameworks/"*.dylib; do
+  [ -e "$library" ] || continue
+  dedupe_rpaths "$library"
+done
+for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
+  [ -e "$plugin" ] || continue
+  dedupe_rpaths "$plugin"
+done
+dedupe_rpaths "$CONTENTS/Resources/gst-plugin-scanner"
 
 # Normalize each plugin's install name. dylibbundler rewrites dependencies but
 # leaves the target plugin's own LC_ID_DYLIB pointing at the Homebrew plugin

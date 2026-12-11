@@ -1,4 +1,4 @@
-# Build — Linux desktop (RPM and DEB, x86_64 / arm64)
+# Build — Linux (Fedora and Debian/Ubuntu, x86_64 / aarch64)
 
 Ncast ships two desktop Linux package formats. Both use the same native engine
 and the same five binaries (`ncast-app`, `ncastd`, `ncastctl`, `ncast-recv`,
@@ -44,6 +44,27 @@ python3 tools/native_interop.py
 `tools/native_interop.py` uses `target/debug` by default. Build debug binaries or
 set `NCAST_BIN_DIR=target/release`.
 
+## Debian / Ubuntu packages
+
+Build inside a Debian 13+ or Ubuntu 25.10+ userspace with GStreamer 1.26+
+(CI uses the `rust:1-trixie` container):
+
+```sh
+sudo apt install git pkg-config build-essential dpkg-dev \
+  libglib2.0-dev libgstreamer1.0-dev \
+  libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+  libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev \
+  libxkbcommon-dev libwayland-dev \
+  libgl1-mesa-dev libegl1-mesa-dev
+packaging/debian/build-deb.sh amd64
+# or on ARM64:
+packaging/debian/build-deb.sh arm64
+```
+
+The script builds the complete desktop/native binary set and writes
+`dist/ncast-0.2.3-debian-<arch>.deb`. The resulting package can be inspected
+with `dpkg-deb -I` / `dpkg-deb -c` and installed with `sudo apt install ./…`.
+
 ## RPM
 
 ```sh
@@ -54,20 +75,7 @@ packaging/linux/rpm/build-rpm.sh arm64
 
 The script archives the committed tree, builds in `rpmbuild`, selects the newly
 built main package, and writes
-`dist/ncast-0.2.2-linux-rpm-<x86_64|arm64>.rpm`.
-
-## DEB
-
-```sh
-packaging/linux/deb/build-deb.sh x86_64
-# or on ARM64:
-packaging/linux/deb/build-deb.sh arm64
-```
-
-The script builds the release binaries, stages a Debian root, generates
-`DEBIAN/control`, and writes
-`dist/ncast-0.2.2-linux-deb-<amd64|arm64>.deb`. It validates the package with
-`dpkg-deb --info` and `dpkg-deb --contents`.
+`dist/ncast-0.2.3-fedora-<arch>.rpm`.
 
 ## Screen capture
 

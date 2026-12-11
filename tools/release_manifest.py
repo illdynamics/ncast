@@ -9,11 +9,11 @@ import sys
 from pathlib import Path
 
 EXPECTED = [
-    ("rpm", "linux-rpm-x86_64"),
-    ("rpm", "linux-rpm-arm64"),
-    ("deb", "linux-deb-amd64"),
-    ("deb", "linux-deb-arm64"),
+    ("rpm", "fedora-x86_64"),
+    ("rpm", "fedora-aarch64"),
     ("rpm", "nuxel-arm64"),
+    ("deb", "debian-amd64"),
+    ("deb", "debian-arm64"),
     ("exe", "windows-x86_64-setup"),
     ("dmg", "macos-arm64"),
     ("dmg", "macos-x86_64"),
@@ -21,6 +21,16 @@ EXPECTED = [
     ("ipa", "ios-arm64-unsigned"),
     ("zip", "ios-xcframework"),
 ]
+
+EXTENSIONS = {
+    "rpm": "rpm",
+    "deb": "deb",
+    "exe": "exe",
+    "dmg": "dmg",
+    "apk": "apk",
+    "ipa": "ipa",
+    "zip": "zip",
+}
 
 
 def sha256(path: Path) -> str:
@@ -41,7 +51,7 @@ def main() -> int:
     missing = []
     entries = []
     for kind, suffix in EXPECTED:
-        ext = {"rpm": "rpm", "deb": "deb", "exe": "exe", "dmg": "dmg", "apk": "apk", "ipa": "ipa", "zip": "zip"}[kind]
+        ext = EXTENSIONS[kind]
         name = f"ncast-{tag}-{suffix}.{ext}"
         path = artifact_dir / name
         if not path.exists() or path.stat().st_size == 0:

@@ -1,11 +1,9 @@
-# Installation — Ncast v0.2.2
+# Installation — Ncast v0.2.3
 
 ## Linux RPM (x86_64 / arm64)
 
 ```sh
-sudo dnf install ./ncast-0.2.2-linux-rpm-x86_64.rpm
-# or
-sudo dnf install ./ncast-0.2.2-linux-rpm-arm64.rpm
+sudo dnf install ./ncast-0.2.3-fedora-x86_64.rpm
 ```
 
 The package pulls the real GStreamer runtime:
@@ -53,17 +51,50 @@ All Linux packages install:
 
 Launch the GUI from the application menu or `ncast-app`.
 
+## Debian / Ubuntu (amd64 / arm64)
+
+```sh
+sudo apt install ./ncast-0.2.3-debian-amd64.deb
+# or on ARM64:
+sudo apt install ./ncast-0.2.3-debian-arm64.deb
+```
+
+The package targets Debian 13 (trixie), Ubuntu 25.10 or newer, or another
+Debian-based distribution with GStreamer 1.26 or newer. It pulls the real
+GStreamer runtime: `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`,
+`gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`, `gstreamer1.0-nice` and
+`gstreamer1.0-pipewire`. H.264 encoding/decoding requires the OpenH264/Libav
+GStreamer plugins available through those packages; VP8 works without them.
+
+The `.deb` installs the same binaries as the Fedora RPM:
+
+- `ncast-app` — desktop GUI
+- `ncast-send` — native sender
+- `ncast-recv` — native receiver / self-test
+- `ncastd` — optional local identity/pairing daemon
+- `ncastctl` — daemon control client
+
+## Nuxel ARM64
+
+```sh
+sudo rpm -Uvh ./ncast-0.2.3-nuxel-aarch64.rpm
+```
+
+The Nuxel package contains the same native engine and does not require Android
+userspace components. Runtime GStreamer package names depend on the Nuxel image;
+verify them on the device.
+
 ## Windows x86_64
 
-Run `ncast-0.2.2-windows-x86_64-setup.exe`. The installer bundles the GStreamer
-runtime and plugins and installs `ncast-app`, `ncast-send` and `ncast-recv` to
-`%PROGRAMFILES64%\Ncast`. Windows may show a SmartScreen warning because the
-installer is not Authenticode-signed unless release signing credentials are
-supplied.
+Run `ncast-0.2.3-windows-x86_64-setup.exe`. The installer bundles the GStreamer
+runtime and plugins. It installs to `%PROGRAMFILES64%\Ncast`.
+
+Windows may show a SmartScreen warning because the installer is not
+Authenticode-signed unless release signing credentials are supplied.
 
 ## macOS ARM64 / Intel
 
-Open `ncast-0.2.2-macos-arm64.dmg` or `ncast-0.2.2-macos-x86_64.dmg`, drag
+Open `ncast-0.2.3-macos-arm64.dmg` or `ncast-0.2.3-macos-x86_64.dmg`, drag
 `Ncast.app` to Applications, then launch it and grant Screen Recording and
 Microphone permissions when prompted. The bundle includes the GStreamer runtime,
 plugins and the CLI tools already; Homebrew is **not** required on the target
@@ -75,7 +106,7 @@ may be required the first time.
 ## Android
 
 ```sh
-adb install ncast-0.2.2-android.apk
+adb install ncast-0.2.3-android.apk
 ```
 
 **The current APK is a preview**: it exposes persistent identity and pairing
@@ -137,6 +168,12 @@ RPM:
 
 ```sh
 sudo dnf remove ncast
+```
+
+Debian/Ubuntu:
+
+```sh
+sudo apt remove ncast
 ```
 
 Windows: Settings → Apps → Ncast → Uninstall.

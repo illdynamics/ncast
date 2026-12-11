@@ -1,4 +1,4 @@
-# Troubleshooting — v0.2.2
+# Troubleshooting — v0.2.3
 
 ## `selftest failed: timed out waiting for media`
 
@@ -12,6 +12,9 @@ gst-inspect-1.0 opusenc
 gst-inspect-1.0 opusdec
 gst-inspect-1.0 nicesrc
 ```
+
+On Debian/Ubuntu install `gstreamer1.0-plugins-good`,
+`gstreamer1.0-plugins-bad`, `gstreamer1.0-libav` and `gstreamer1.0-nice`.
 
 On Fedora install `gstreamer1-plugins-good`, `gstreamer1-plugins-bad-free`,
 `gstreamer1-plugin-openh264` and `libnice-gstreamer1`. On Debian/Ubuntu install

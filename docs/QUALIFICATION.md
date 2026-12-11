@@ -1,4 +1,4 @@
-# Qualification Guide — v0.2.2
+# Qualification Guide — v0.2.3
 
 This guide lists every gate and how to reproduce it. A gate passes only when the
 command succeeds and the stated media evidence is present. The complete owner
@@ -56,20 +56,28 @@ Manual GUI check (owner):
 ## 5. Linux package gates
 
 ```sh
-packaging/linux/rpm/build-rpm.sh x86_64
-rpm -qpl dist/ncast-0.2.2-linux-rpm-x86_64.rpm
-rpm -qpR dist/ncast-0.2.2-linux-rpm-x86_64.rpm
+packaging/fedora/build-rpm.sh x86_64
+rpm -qpl dist/ncast-0.2.3-fedora-x86_64.rpm
+rpm -qpR dist/ncast-0.2.3-fedora-x86_64.rpm
 
-packaging/linux/deb/build-deb.sh x86_64
-dpkg-deb --info dist/ncast-0.2.2-linux-deb-amd64.deb
-dpkg-deb --contents dist/ncast-0.2.2-linux-deb-amd64.deb
+packaging/debian/build-deb.sh amd64
+dpkg-deb -I dist/ncast-0.2.3-debian-amd64.deb
+dpkg-deb -c dist/ncast-0.2.3-debian-amd64.deb
 ```
 
 Extract and run the packaged engine:
 
 ```sh
 TMP=$(mktemp -d)
-(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.2-linux-rpm-x86_64.rpm | cpio -idm)
+(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.3-fedora-x86_64.rpm | cpio -idm)
+"$TMP/usr/bin/ncast-recv" --selftest --codec vp8
+```
+
+Extract and run the Debian package:
+
+```sh
+TMP=$(mktemp -d)
+dpkg-deb -x dist/ncast-0.2.3-debian-amd64.deb "$TMP"
 "$TMP/usr/bin/ncast-recv" --selftest --codec vp8
 ```
 
@@ -84,10 +92,11 @@ the regression guard for the old `libgstaudio-1.0.0.dylib` prompt loop.
 
 Record `PHYSICAL_PASS` only after observing real media on real hardware:
 
-- Linux RPM/DEB sender → Linux receiver (VP8 and H.264).
-- Nuxel arm64 receive/cast with the Nuxel RPM.
-- Windows sender → Linux receiver (and reverse).
-- macOS ARM64 and Intel sender → Linux receiver (and reverse).
+- Fedora laptop screen + microphone → Fedora receiver.
+- Debian/Ubuntu sender or receiver using the `.deb` package.
+- Windows sender → Fedora receiver (and reverse).
+- macOS ARM64 and Intel sender → Fedora receiver.
+- Nuxel S10+ receive/cast with the Nuxel RPM.
 - Android casting (blocked until implemented).
 - iOS casting (not implemented; preview only).
 - Ethernet/Wi-Fi, IPv4/IPv6/hostname, routed namespace and ZeroTier.

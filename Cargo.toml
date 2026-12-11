@@ -17,7 +17,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 rust-version = "1.70"
 license = "UNLICENSED"
@@ -25,14 +25,14 @@ authors = ["Ncast contributors"]
 repository = "https://github.com/illdynamics/ncast"
 
 [workspace.dependencies]
-ncast-core = { path = "crates/ncast-core", version = "0.2.2" }
-ncast-security = { path = "crates/ncast-security", version = "0.2.2" }
-ncast-discovery = { path = "crates/ncast-discovery", version = "0.2.2" }
-ncast-transport = { path = "crates/ncast-transport", version = "0.2.2" }
-ncast-media = { path = "crates/ncast-media", version = "0.2.2" }
-ncast-session = { path = "crates/ncast-session", version = "0.2.2" }
-ncast-app = { path = "crates/ncast-app", version = "0.2.2" }
-ncast-android = { path = "crates/ncast-android", version = "0.2.2" }
+ncast-core = { path = "crates/ncast-core", version = "0.2.3" }
+ncast-security = { path = "crates/ncast-security", version = "0.2.3" }
+ncast-discovery = { path = "crates/ncast-discovery", version = "0.2.3" }
+ncast-transport = { path = "crates/ncast-transport", version = "0.2.3" }
+ncast-media = { path = "crates/ncast-media", version = "0.2.3" }
+ncast-session = { path = "crates/ncast-session", version = "0.2.3" }
+ncast-app = { path = "crates/ncast-app", version = "0.2.3" }
+ncast-android = { path = "crates/ncast-android", version = "0.2.3" }
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 rand = "0.8"
 sha2 = "0.10"

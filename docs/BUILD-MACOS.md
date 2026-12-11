@@ -3,7 +3,8 @@
 ## Prerequisites
 
 - Rust stable with the target architecture.
-- Homebrew GStreamer (`gstreamer`), `libnice`, `pkg-config` and `dylibbundler`.
+- Homebrew packages:
+  `gstreamer libnice pkg-config dylibbundler`.
 
 ## Build
 
@@ -23,29 +24,19 @@ dylibs are architecture-specific. CI uses `macos-latest` (arm64) and
 
 `build-dmg.sh`:
 
-1. Builds `ncast-app`, `ncast-recv`, `ncast-send`, `ncastd` and `ncastctl` for
-   the requested target.
-2. Copies every GStreamer plugin dylib it can find into
-   `Contents/Resources/gstreamer-1.0` and the plugin scanner into
-   `Contents/Resources`.
-3. Runs `dylibbundler` with `-s` for every Homebrew `lib/` and
-   `lib/gstreamer-1.0/` directory. This is what fixes the old
-   `libgstaudio-1.0.0.dylib does not exist. Try again` prompt loop.
-4. Fails if required plugins (`webrtcbin`, VP8, Opus, H.264 encoder) are
-   missing, or if any Homebrew path remains in `otool -L` output.
-5. Ad-hoc signs the bundle (or uses `MACOS_SIGNING_IDENTITY` when supplied).
-6. Runs `Ncast.app/Contents/MacOS/ncast-recv --selftest --codec vp8` and
-   `--codec h264` against the bundled runtime.
-7. Creates the DMG.
+1. Builds `Ncast.app` with the GUI, sender, receiver, daemon and control CLI.
+2. Copies GStreamer plugin dylibs into `Contents/Resources/gstreamer-1.0`.
+3. Copies `gst-plugin-scanner` and verifies that WebRTC, VP8, Opus and an H.264
+   encoder plugin are present.
+4. Runs `dylibbundler` on every executable, plugin and the scanner, placing
+   dependencies in `Contents/Frameworks`.
+5. Removes duplicate `LC_RPATH` entries and normalizes plugin install names.
+6. Ad-hoc signs the bundle (or uses `MACOS_SIGNING_IDENTITY` when supplied).
+7. Runs the packaged VP8 and H.264 self-tests.
+8. Creates the DMG.
 
-The app sets `GST_PLUGIN_PATH` and `GST_PLUGIN_SCANNER` relative to the bundle.
-The CLI binaries use the same helper.
-
-## H.264
-
-Ncast prefers `openh264enc`, then `x264enc`, then `avenc_h264`. Homebrew's
-GStreamer monorepo usually provides x264 or libav, so H.264 works even when the
-OpenH264 plugin is absent.
+The GUI and CLI tools set `GST_PLUGIN_PATH` and `GST_PLUGIN_SCANNER` relative to
+the bundle before initializing GStreamer.
 
 ## Permissions
 

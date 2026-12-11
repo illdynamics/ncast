@@ -2,53 +2,40 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
-## v0.2.2 (2026-12-11) — Linux split, macOS bundling fix, iOS preview
+## v0.2.3 (2026-12-11) — Debian/Ubuntu release
 
-### Release matrix
-- Replace the Fedora/Nuxel release shape with explicit targets:
-  Linux RPM x86_64, Linux RPM arm64, Linux DEB amd64, Linux DEB arm64 and the
-  dedicated Nuxel arm64 RPM. The Desktop Linux packages use the generic
-  `linux-rpm-*` / `linux-deb-*` artifact names.
-- Add a Debian package builder with desktop entry, AppStream metadata, icons,
-  license and runtime dependencies. Both DEB architectures run the packaged
-  native VP8 and H.264 self-tests in CI.
-- Add an unsigned iOS preview IPA and an XCFramework built from the shared
-  identity/pairing core (`ncast-ios`). iOS media capture remains future work,
-  matching the Android preview scope.
+### Linux packaging
+- Add a complete Debian/Ubuntu `.deb` build for amd64 and arm64, producing
+  `ncast-0.2.3-debian-amd64.deb` and `ncast-0.2.3-debian-arm64.deb`.
+- Ship the full native binary set in the `.deb`: `ncast-app`, `ncastd`,
+  `ncastctl`, `ncast-send` and `ncast-recv`, plus desktop entry, AppStream
+  metadata, icons and Debian copyright metadata.
+- Add Debian runtime dependencies for GStreamer WebRTC, VP8/Opus, H.264,
+  PipeWire and the GUI toolkit stack.
+- Add `build-debian.yml` CI jobs on native amd64 and arm64 runners using the
+  Debian bookworm container, and wire Debian packages into package preflight,
+  release manifest generation and release publication.
 
-### macOS packaging
-- Fix the dylibbundler hang reported as
-  `libgstaudio-1.0.0.dylib does not exist. Try again`. The bundler now receives
-  every Homebrew `lib/` and `lib/gstreamer-1.0/` search path, bundles the
-  plugin scanner, and uses a watchdog so a missing dependency fails fast instead
-  of prompting forever.
-- Copy all GStreamer plugin sets, verify required plugins
-  (`webrtcbin`, VP8, Opus, H.264 encoder), reject residual Homebrew paths, and
-  run the packaged `ncast-recv --selftest` for VP8 and H.264 before creating the
-  DMG.
-- Bundle the CLI tools in `Ncast.app/Contents/MacOS` so the packaged self-test
-  and CLI quickstarts work without a Homebrew install.
-- Add Homebrew download caching and skip auto-update to reduce source-build time
-  on the Intel runner.
+### Runtime and packaging hardening
+- Add a shared bundled-runtime initializer so `ncast-recv` and `ncast-send`
+  locate the packaged GStreamer plugins and scanner exactly like the GUI.
+- Bundle all native CLI tools in the macOS app and normalize duplicate
+  `LC_RPATH` entries on bundled Mach-O files, which dyld otherwise rejects.
+- Run packaged VP8 and H.264 self-tests inside the macOS bundle before creating
+  the DMG.
 
-### Media and correctness
-- Fix the pixel-change statistic: the frame hash no longer mixes PTS/timing
-  metadata, so a static image cannot be counted as motion. Add a regression
-  test.
-- Add an H.264 encoder fallback chain: `openh264enc` → `x264enc` →
-  `avenc_h264`. This keeps H.264 working on macOS and Windows GStreamer bundles
-  that do not ship OpenH264.
-- Share the bundled-runtime setup between the GUI and CLI binaries on macOS and
-  Windows.
-- Fix the daemon trust key: `ncastd` now stores peers by full fingerprint
-  instead of an 8-byte truncation.
+### Release automation
+- The release workflow now publishes a verified, non-prerelease release and
+  marks it **Latest**; it verifies every uploaded byte and `SHA256SUMS` before
+  publication.
+- Publish twelve release assets across Fedora, Debian/Ubuntu, Nuxel, Windows,
+  macOS and Android.
 
-### Documentation
-- Add the root-level [testing.md](testing.md) owner test plan with per-test
-  quickstarts, including the cast-icon question and send/receive roles.
-- Refresh README, installation, release engineering, platform build guides,
-  qualification, status, interoperability and troubleshooting documentation for
-  v0.2.2.
+### Version bump
+- Bump the authoritative version and every platform metadata representation to
+  `v0.2.3`, including the Rust workspace/lockfile, RPM specs, AppStream,
+  macOS bundle, Windows installer, Android `versionName`/`versionCode` and all
+  current documentation.
 
 ## v0.2.1 (2026-12-11) — first-cast beta
 

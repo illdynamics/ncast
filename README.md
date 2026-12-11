@@ -13,12 +13,11 @@
   <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
 </p>
 
-**Version: `v0.2.2` — first-cast beta.** The native Linux engine is implemented
-and qualified end-to-end in automated tests. Linux RPM/DEB packages, the Nuxel
-ARM64 package, Windows/macOS packaging and the iOS preview are built in CI;
-physical capture and cross-device testing still require owner hardware. Android
-and iOS are identity/pairing previews until their media backends are finished.
-See [testing.md](testing.md) for the full test plan and maturity assessment.
+**Version: `v0.2.3` — first-cast beta.** Linux/Fedora and Debian/Ubuntu casting
+is implemented and qualified end-to-end in automated tests. Windows/macOS packaging, Android media,
+physical capture and cross-device interoperability still require completion or
+owner hardware testing. See the honest status matrix below and
+[docs/OWNER-TEST-v0.2.3.md](docs/OWNER-TEST-v0.2.3.md).
 
 Ncast is an independent, local-first casting system. It owns device identity,
 pairing, authenticated session negotiation and media transport, and it carries
@@ -26,7 +25,7 @@ real video and audio over DTLS-SRTP. It does **not** require Google Cast,
 AirPlay, Miracast, a Google account, Google Play Services, or any mandatory cloud
 service.
 
-## What actually works in v0.2.2
+## What actually works in v0.2.3
 
 - **Real native sender and receiver.** A send-only GStreamer `webrtcbin`
   pipeline encodes VP8 or H.264 video plus Opus audio; an independent
@@ -42,15 +41,9 @@ service.
   consent denial are rejected before media.
 - **Functional Cast, Receive, Stop and consent controls.** The desktop GUI is
   wired to the same session engine as the CLI.
-- **Four desktop Linux package targets plus Nuxel.** Linux RPM and Debian
-  packages are built for x86_64 and arm64; Nuxel keeps its dedicated arm64 RPM.
-- **macOS bundling fixed.** The previous dylibbundler loop
-  (`libgstaudio-1.0.0.dylib does not exist. Try again`) is fixed by adding the
-  GStreamer core library search paths, bundling the scanner, and failing fast
-  instead of prompting forever. The DMG build also runs the packaged native
-  self-test before shipping.
-- **H.264 encoder fallback.** `openh264enc`, `x264enc` and `avenc_h264` are
-  selected in that order, so platforms without OpenH264 still work.
+- **Fedora RPM and Debian/Ubuntu `.deb` with the real engine.** Both packages
+  install the complete native binary set and run the real receiver self-test:
+  `ncast-recv --selftest --codec vp8` and `--codec h264`.
 - **Ethernet/Wi-Fi/routed IP.** Connections are ordinary IPv4, IPv6 or hostname
   TCP endpoints; no broadcast, subnet or interface name is hardcoded.
 
@@ -64,14 +57,12 @@ service.
 | Pairing, mutual signatures, transcript binding | **RUNTIME_PASS** | Positive and negative automated cases |
 | Consent denial / wrong token / wrong fingerprint | **RUNTIME_PASS** | Automated rejection cases |
 | GUI Cast/Receive/Stop and live decoded video | **IMPLEMENTED / TESTED** | AppSink RGBA delivery test; GUI compiles and uses the real engine |
-| Linux RPM x86_64 | **PACKAGE_BUILT / INSTALL_TESTED** | Extracted package passes native media self-test |
-| Linux RPM arm64 | **PACKAGE_BUILT in CI** | Physical device test `NEEDS_OWNER_TEST` |
-| Linux DEB x86_64 / arm64 | **PACKAGE_BUILT in CI** | Runtime self-test runs in the build job; physical install `NEEDS_OWNER_TEST` |
-| Nuxel arm64 RPM | **PACKAGE_BUILT in CI** | Physical device test `NEEDS_OWNER_TEST` |
-| Windows x86_64 installer | **PACKAGE_BUILT in CI** | GStreamer runtime bundling implemented; physical test `NEEDS_OWNER_TEST` |
-| macOS ARM64 / Intel DMG | **PACKAGE_BUILT in CI** | Bundled self-test runs in CI; physical test `NEEDS_OWNER_TEST` |
-| Android casting | **BLOCKED** | The APK exposes identity/pairing preview only; no MediaProjection/WebRTC media engine yet |
-| iOS casting | **NOT IMPLEMENTED** | New unsigned preview IPA plus XCFramework: identity/pairing only |
+| Fedora x86_64 RPM | **PACKAGE_BUILT / INSTALL_TESTED** | Extracted package passes native media self-test |
+| Fedora aarch64 / Nuxel RPM | **PACKAGE_BUILT in CI** (expected) | Physical device test `NEEDS_OWNER_TEST` |
+| Debian/Ubuntu amd64 / arm64 `.deb` | **PACKAGE_BUILT in CI** | Built in a Debian trixie container; physical test `NEEDS_OWNER_TEST` |
+| Windows x86_64 installer | **PACKAGE_BUILT in CI** (attempted) | GStreamer runtime bundling implemented; physical test `NEEDS_OWNER_TEST` |
+| macOS ARM64 / Intel DMG | **PACKAGE_BUILT in CI** (attempted) | GStreamer bundling implemented; physical test `NEEDS_OWNER_TEST` |
+| Android casting | **BLOCKED** | The current APK exposes identity/pairing preview only; no MediaProjection/WebRTC media engine yet |
 | Real screen capture | **NEEDS_OWNER_TEST** | PipeWire/X11 and Windows/macOS backends are selected at runtime; no display in CI |
 | Native-to-browser receiver | **NOT IMPLEMENTED** | Browser lab exists but is not the production authenticated receiver |
 | Adaptive bitrate / automatic reconnect | **NOT IMPLEMENTED** | Fixed bitrate; a new session can be started manually |
@@ -81,38 +72,49 @@ service.
 for every package. Android/iOS media, and physical Windows/macOS/Nuxel
 qualification, are still incomplete.
 
-## Install (v0.2.2 prerelease artifacts)
+## Install (v0.2.3 release artifacts)
 
 ```sh
-# Linux RPM — x86_64 or arm64
-sudo dnf install ./ncast-0.2.2-linux-rpm-x86_64.rpm
-sudo dnf install ./ncast-0.2.2-linux-rpm-arm64.rpm
+# Fedora x86_64
+sudo dnf install ./ncast-0.2.3-fedora-x86_64.rpm
 
-# Debian/Ubuntu — amd64 or arm64
-sudo apt install ./ncast-0.2.2-linux-deb-amd64.deb
-sudo apt install ./ncast-0.2.2-linux-deb-arm64.deb
+# Fedora aarch64
+sudo dnf install ./ncast-0.2.3-fedora-aarch64.rpm
 
-# Nuxel ARM64
-sudo rpm -Uvh ./ncast-0.2.2-nuxel-arm64.rpm
+# Nuxel aarch64
+sudo rpm -Uvh ./ncast-0.2.3-nuxel-aarch64.rpm
+
+# Debian/Ubuntu amd64
+sudo apt install ./ncast-0.2.3-debian-amd64.deb
+
+# Debian/Ubuntu arm64
+sudo apt install ./ncast-0.2.3-debian-arm64.deb
 ```
 
-Windows: run `ncast-0.2.2-windows-x86_64-setup.exe`.
+Windows: run `ncast-0.2.3-windows-x86_64-setup.exe`.
 macOS: open the matching `.dmg` and drag `Ncast.app` to Applications.
-Android: `adb install ncast-0.2.2-android.apk` — **preview only**, casting is not
+Android: `adb install ncast-0.2.3-android.apk` — **preview only**, casting is not
 yet implemented.
 iOS: `ncast-0.2.2-ios-arm64-unsigned.ipa` is an **unsigned preview**; sign it
 with your own Apple Developer identity before installing. The reusable Rust core
 is also shipped as `ncast-0.2.2-ios-xcframework.zip`.
 
-Linux packages depend on the real GStreamer runtime:
+`ncast-0.2.3-fedora-x86_64.rpm` depends on the real GStreamer runtime:
 `gstreamer1`, `gstreamer1-plugins-base`, `gstreamer1-plugins-good`,
 `gstreamer1-plugins-bad-free`, `gstreamer1-plugin-openh264`,
 `libnice-gstreamer1` and `pipewire-gstreamer` on RPM distributions; the
 Debian/Ubuntu equivalents are declared in the package metadata.
 
+The Debian/Ubuntu packages require a distribution with GStreamer 1.26 or newer
+(Debian 13 trixie, Ubuntu 25.10 or newer). `ncast-0.2.3-debian-amd64.deb` /
+`ncast-0.2.3-debian-arm64.deb` depend on
+`gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`,
+`gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`, `gstreamer1.0-nice` and
+`gstreamer1.0-pipewire`.
+
 ## First cast
 
-On the receiver:
+On the receiver (Linux example):
 
 ```sh
 ncast-app
@@ -202,6 +204,7 @@ Per-platform instructions: [Linux RPM/DEB](docs/BUILD-LINUX.md) ·
 
 - [Full test plan and maturity assessment](testing.md)
 - [Central documentation](docs/DOCUMENTATION.md)
+- [Owner test guide](docs/OWNER-TEST-v0.2.3.md)
 - [Architecture and diagrams](docs/ARCHITECTURE.md)
 - [Installation](docs/INSTALLATION.md)
 - [Interoperability matrix](docs/INTEROPERABILITY-MATRIX.md)

@@ -1,6 +1,6 @@
 # Ncast Documentation
 
-Central technical and operational reference for **Ncast v0.2.2** (first-cast
+Central technical and operational reference for **Ncast v0.2.3** (first-cast
 beta). This revision reflects measured results, not planned functionality.
 Unqualified areas are labelled explicitly.
 
@@ -155,14 +155,16 @@ The interop harness starts two independent processes and exercises VP8+Opus,
 H.264+Opus, video-only, wrong pairing secret, untrusted identity, wrong
 fingerprint and consent denial.
 
-## Packages
+Package gates:
 
-- Desktop Linux: `linux-rpm-x86_64`, `linux-rpm-arm64`, `linux-deb-amd64`,
-  `linux-deb-arm64`.
-- Mobile Nuxel: `nuxel-arm64` RPM only.
-- Windows: x86_64 NSIS installer; macOS: arm64 and x86_64 DMGs.
-- Android: APK identity/pairing preview; iOS: unsigned IPA + XCFramework
-  identity/pairing preview.
+```sh
+packaging/fedora/build-rpm.sh x86_64
+packaging/debian/build-deb.sh amd64
+```
+
+The Debian script builds the same native binary set in a Debian/Ubuntu
+userspace and writes `dist/ncast-<version>-debian-<arch>.deb` for amd64 and
+arm64.
 
 ## Known gaps
 
