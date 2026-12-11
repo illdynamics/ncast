@@ -1,7 +1,7 @@
 # OPERATION PENGUIN FIRST CAST — Ncast v0.2.1
 
 
-> **Historical brief.** This was the v0.2.1 mission. The current release is **v0.2.3**; use the current release-engineering documentation.
+> **Historical brief.** This was the v0.2.1 mission. The current release is **v0.2.4**; use the current release-engineering documentation.
 
 Repository: https://github.com/illdynamics/ncast
 Feature branch: `cs/ncast-first-cast-v0.2.0`
@@ -62,7 +62,7 @@ Verify VERSION remains exactly v0.2.1 with newline, Cargo metadata and lockfile,
 
 Maintain GitHub Actions for Fedora x86_64/ARM64 RPM, dedicated Nuxel ARM64 RPM, Windows x86_64 EXE, macOS ARM64 and Intel DMG, Android APK. Ensure all contain actual media engine and architecture-correct runtime dependencies; inspect package contents, test clean install/launch/engine diagnostics in appropriate runners/emulators and report unavailable physical tests separately. Verify dependencies, provenance, licensing, SBOM, checksums and signing status. Pin tools/actions where feasible, least-privilege permissions, no committed keys. Implement mandatory pre-merge native-media and authenticated interop CI; release must depend on functional gates and all seven builds. Do not publish placeholder/incomplete packages. Use draft release then verify downloaded bytes before publishing prerelease. Verify tag, checked out SHA and main ancestry; do not trust unescaped workflow input. Prevent duplicate release races and support safe retry without replacing published tags.
 
-Expected assets: ncast-0.2.1-fedora-x86_64.rpm, ncast-0.2.1-fedora-aarch64.rpm, ncast-0.2.1-nuxel-aarch64.rpm, ncast-0.2.1-windows-x86_64-setup.exe, ncast-0.2.1-macos-arm64.dmg, ncast-0.2.1-macos-x86_64.dmg, ncast-0.2.1-android.apk, SHA256SUMS, release-manifest.json, sbom.json.
+Expected assets: ncast-0.2.1-linux-rpm-x86_64.rpm, ncast-0.2.1-linux-rpm-arm64.rpm, ncast-0.2.1-nuxel-arm64.rpm, ncast-0.2.1-windows-x86_64-setup.exe, ncast-0.2.1-macos-arm64.dmg, ncast-0.2.1-macos-x86_64.dmg, ncast-0.2.1-android.apk, SHA256SUMS, release-manifest.json, sbom.json.
 
 ## 08 — Commit, PR, merge, tag and monitor to completion
 

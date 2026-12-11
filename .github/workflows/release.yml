@@ -1,13 +1,13 @@
-name: Ncast release
+name: Build and publish Ncast release
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.3)'
+        description: 'Release tag (e.g. v0.2.4)'
         required: true
-        default: 'v0.2.3'
+        default: 'v0.2.4'
 permissions:
   contents: read
 
@@ -16,65 +16,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Validate version and tag
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-        run: |
-          V="$(cat VERSION)"
-          if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$V" != "$GITHUB_REF_NAME" ]; then
-            echo "Release must run on the matching version tag, not a branch" >&2
-            exit 1
-          fi
-          if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$GITHUB_REF_NAME" ]; then
-            echo "Dispatch tag does not match checked-out ref" >&2
-            exit 1
-          fi
-          git fetch --no-tags origin main
-          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$V^{commit}")"
-          git merge-base --is-ancestor HEAD origin/main
-          python3 tools/check_version.py
-
-  qualification:
-    needs: validate
-    uses: ./.github/workflows/ci.yml
-
-  fedora:
-    needs: qualification
-    uses: ./.github/workflows/build-fedora.yml
-
-  debian:
-    needs: qualification
-    uses: ./.github/workflows/build-debian.yml
-
-  nuxel:
-    needs: qualification
-    uses: ./.github/workflows/build-nuxel.yml
-
-  windows:
-    needs: qualification
-    uses: ./.github/workflows/build-windows.yml
-
-  macos:
-    needs: qualification
-    uses: ./.github/workflows/build-macos.yml
-
-  android:
-    needs: qualification
-    uses: ./.github/workflows/build-android.yml
-
-  ios:
-    needs: qualification
-    uses: ./.github/workflows/build-ios.yml
+  build:
+    name: Build and verify
+    uses: ./.github/workflows/release-build.yml
 
   publish:
-    needs: [fedora, debian, nuxel, windows, macos, android, ios]
+    name: Publish latest release
+    needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -99,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           V="$(cat VERSION)"
-          if gh release view "$V" --json isDraft,isPrerelease > release-state.json 2>/dev/null; then
+          if gh release view "$V" --json isDraft > release-state.json 2>/dev/null; then
             test "$(jq -r '.isDraft' release-state.json)" = true || {
               echo "Refusing to overwrite an existing published release" >&2
               exit 1

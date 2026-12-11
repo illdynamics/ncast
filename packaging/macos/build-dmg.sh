@@ -16,6 +16,17 @@ esac
 VERSION_TAG="$(cat VERSION)"
 VERSION="${VERSION_TAG#v}"
 
+# When the official universal GStreamer framework is requested, make its
+# pkg-config metadata visible before cargo builds the Rust binaries.
+if [ -n "${NCAST_MACOS_GSTREAMER_ROOT:-}" ]; then
+  PC_DIR="$(dirname "$(find "$NCAST_MACOS_GSTREAMER_ROOT" -name 'gstreamer-webrtc-1.0.pc' -print -quit)")"
+  if [ -z "$PC_DIR" ] || [ ! -d "$PC_DIR" ]; then
+    echo "GStreamer pkg-config files not found under $NCAST_MACOS_GSTREAMER_ROOT" >&2
+    exit 1
+  fi
+  export PKG_CONFIG_PATH="$PC_DIR${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+
 cargo build --release --locked \
   -p ncast-app -p ncast-recv -p ncast-send -p ncast-daemon -p ncast-cli \
   --target "$TRIPLE"
@@ -29,36 +40,71 @@ for bin in ncast-app ncast-recv ncast-send ncastd ncastctl; do
   cp "target/$TRIPLE/release/$bin" "$CONTENTS/MacOS/$bin"
 done
 
-# Bundle the real GStreamer runtime and plugins. Homebrew's gstreamer formula
-# is a monorepo that contains all plugin sets; older/alternate layouts may put
-# parts under separate prefixes, so collect every prefix we can find. The
-# previous script only copied plugin dylibs and forgot the core libraries in
-# `lib/`, which made dylibbundler loop forever asking for libgstaudio.
-BREW_PREFIX="$(brew --prefix)"
-GST_PREFIX="$(brew --prefix gstreamer 2>/dev/null || true)"
-if [ -z "$GST_PREFIX" ] || [ ! -d "$GST_PREFIX/lib/gstreamer-1.0" ]; then
-  echo "GStreamer is not installed in the build environment" >&2
-  exit 1
+# Bundle the real GStreamer runtime and plugins.
+#
+# Two layouts are supported:
+#   * NCAST_MACOS_GSTREAMER_ROOT points at the official universal
+#     GStreamer.framework prefix. CI uses this for the Intel DMG so the build
+#     does not depend on a Homebrew source build.
+#   * Homebrew formulas, used by the arm64 DMG. Homebrew's gstreamer formula is
+#     a monorepo; older/alternate layouts may put parts under separate prefixes.
+BREW_PREFIX=""
+GSTREAMER_FRAMEWORK=0
+if [ -n "${NCAST_MACOS_GSTREAMER_ROOT:-}" ]; then
+  GSTREAMER_FRAMEWORK=1
+  GST_PREFIX="$NCAST_MACOS_GSTREAMER_ROOT"
+  GST_LIB_DIR="$(dirname "$(find "$GST_PREFIX" -name 'libgstreamer-1.0.dylib' -print -quit)")"
+  GST_PLUGIN_DIR="$(dirname "$(find "$GST_PREFIX" -name 'libgstnice.dylib' -print -quit)")"
+  if [ -z "$GST_LIB_DIR" ] || [ ! -d "$GST_LIB_DIR" ] ||
+     [ -z "$GST_PLUGIN_DIR" ] || [ ! -d "$GST_PLUGIN_DIR" ]; then
+    echo "NCAST_MACOS_GSTREAMER_ROOT has no GStreamer libraries/plugins" >&2
+    exit 1
+  fi
+  PC_DIR="$(dirname "$(find "$GST_PREFIX" -name 'gstreamer-webrtc-1.0.pc' -print -quit)")"
+  if [ -z "$PC_DIR" ] || [ ! -d "$PC_DIR" ]; then
+    echo "GStreamer pkg-config files not found under $GST_PREFIX" >&2
+    exit 1
+  fi
+  export PKG_CONFIG_PATH="$PC_DIR${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  PREFIXES=("$GST_PREFIX")
+  PLUGIN_DIRS=("$GST_PLUGIN_DIR")
+else
+  BREW_PREFIX="$(brew --prefix)"
+  GST_PREFIX="$(brew --prefix gstreamer 2>/dev/null || true)"
+  if [ -z "$GST_PREFIX" ] || [ ! -d "$GST_PREFIX/lib/gstreamer-1.0" ]; then
+    echo "GStreamer is not installed in the build environment" >&2
+    exit 1
+  fi
+  GST_LIB_DIR="$GST_PREFIX/lib"
+  GST_PLUGIN_DIR="$GST_PREFIX/lib/gstreamer-1.0"
+  PREFIXES=("$BREW_PREFIX")
+  for formula in gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice libnice-gstreamer opus libvpx x264 openh264; do
+    p="$(brew --prefix "$formula" 2>/dev/null || true)"
+    if [ -n "$p" ] && [ -d "$p" ]; then
+      PREFIXES+=("$p")
+    fi
+  done
+  PLUGIN_DIRS=()
+  for p in "${PREFIXES[@]}"; do
+    [ -d "$p/lib/gstreamer-1.0" ] && PLUGIN_DIRS+=("$p/lib/gstreamer-1.0")
+  done
 fi
 
-PREFIXES=("$BREW_PREFIX")
-for formula in gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice libnice-gstreamer opus libvpx x264 openh264; do
-  p="$(brew --prefix "$formula" 2>/dev/null || true)"
-  if [ -n "$p" ] && [ -d "$p" ]; then
-    PREFIXES+=("$p")
-  fi
-done
-
 mkdir -p "$CONTENTS/Frameworks" "$CONTENTS/Resources/gstreamer-1.0"
+if [ "$GSTREAMER_FRAMEWORK" -eq 1 ]; then
+  # Preseed the bundle with the universal core libraries. Their install names
+  # are @rpath/..., so the rpaths added below resolve directly to this folder.
+  cp -Lf "$GST_LIB_DIR"/*.dylib "$CONTENTS/Frameworks/" 2>/dev/null || true
+fi
 COPIED=0
-for p in "${PREFIXES[@]}"; do
-  if [ -d "$p/lib/gstreamer-1.0" ]; then
-    cp -f "$p"/lib/gstreamer-1.0/*.dylib "$CONTENTS/Resources/gstreamer-1.0/" 2>/dev/null || true
+for d in "${PLUGIN_DIRS[@]}"; do
+  if [ -d "$d" ]; then
+    cp -Lf "$d"/*.dylib "$CONTENTS/Resources/gstreamer-1.0/" 2>/dev/null || true
     COPIED=1
   fi
 done
 if [ "$COPIED" -ne 1 ]; then
-  echo "no GStreamer plugin dylibs found in Homebrew prefixes" >&2
+  echo "no GStreamer plugin dylibs found" >&2
   exit 1
 fi
 
@@ -78,11 +124,12 @@ fi
 
 SCANNER=""
 for candidate in \
-  "$BREW_PREFIX/libexec/gstreamer-1.0/gst-plugin-scanner" \
+  "${BREW_PREFIX:+$BREW_PREFIX/libexec/gstreamer-1.0/gst-plugin-scanner}" \
   "$GST_PREFIX/libexec/gstreamer-1.0/gst-plugin-scanner" \
-  "$BREW_PREFIX/bin/gst-plugin-scanner" \
-  "$GST_PREFIX/bin/gst-plugin-scanner"; do
-  if [ -x "$candidate" ]; then SCANNER="$candidate"; break; fi
+  "$GST_PREFIX/Commands/gst-plugin-scanner" \
+  "$GST_PREFIX/bin/gst-plugin-scanner" \
+  "${BREW_PREFIX:+$BREW_PREFIX/bin/gst-plugin-scanner}"; do
+  if [ -n "$candidate" ] && [ -x "$candidate" ]; then SCANNER="$candidate"; break; fi
 done
 if [ -z "$SCANNER" ]; then
   echo "gst-plugin-scanner was not found" >&2
@@ -99,10 +146,14 @@ fi
 # Without these search paths it prompts interactively for a missing dylib and
 # spins forever on EOF in CI (the old libgstaudio hang).
 SEARCH_ARGS=()
-for p in "${PREFIXES[@]}"; do
-  [ -d "$p/lib" ] && SEARCH_ARGS+=("-s" "$p/lib")
-  [ -d "$p/lib/gstreamer-1.0" ] && SEARCH_ARGS+=("-s" "$p/lib/gstreamer-1.0")
-done
+if [ "$GSTREAMER_FRAMEWORK" -eq 1 ]; then
+  SEARCH_ARGS+=("-s" "$GST_LIB_DIR" "-s" "$GST_PLUGIN_DIR")
+else
+  for p in "${PREFIXES[@]}"; do
+    [ -d "$p/lib" ] && SEARCH_ARGS+=("-s" "$p/lib")
+    [ -d "$p/lib/gstreamer-1.0" ] && SEARCH_ARGS+=("-s" "$p/lib/gstreamer-1.0")
+  done
+fi
 
 run_bundler() {
   local target="$1" install_path="$2"
@@ -155,6 +206,35 @@ for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
 done
 dedupe_rpaths "$CONTENTS/Resources/gst-plugin-scanner"
 
+# The official GStreamer framework uses @rpath install names. dylibbundler
+# copies those libraries into Contents/Frameworks but does not add an LC_RPATH
+# to the consuming Mach-O files, which makes dyld fail with
+# "Library not loaded: @rpath/libgio-2.0.0.dylib ... no LC_RPATH's found".
+add_rpath_if_missing() {
+  local file="$1" path="$2"
+  if otool -l "$file" 2>/dev/null |
+    awk '/LC_RPATH/{getline; getline; sub(/^ *path /,""); sub(/ \(offset.*/,""); print}' |
+    grep -Fqx "$path"; then
+    return 0
+  fi
+  install_name_tool -add_rpath "$path" "$file" >/dev/null 2>&1 || true
+}
+
+for binary in "$CONTENTS/MacOS/"*; do
+  add_rpath_if_missing "$binary" "@executable_path/../Frameworks"
+done
+for library in "$CONTENTS/Frameworks/"*.dylib; do
+  [ -e "$library" ] || continue
+  add_rpath_if_missing "$library" "@loader_path"
+done
+for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
+  [ -e "$plugin" ] || continue
+  add_rpath_if_missing "$plugin" "@loader_path/../../Frameworks"
+  add_rpath_if_missing "$plugin" "@executable_path/../Frameworks"
+done
+add_rpath_if_missing "$CONTENTS/Resources/gst-plugin-scanner" "@loader_path/../Frameworks"
+add_rpath_if_missing "$CONTENTS/Resources/gst-plugin-scanner" "@executable_path/../Frameworks"
+
 # Normalize each plugin's install name. dylibbundler rewrites dependencies but
 # leaves the target plugin's own LC_ID_DYLIB pointing at the Homebrew plugin
 # directory, which the residual check (and a clean user machine) would flag.
@@ -173,7 +253,7 @@ done
 # the Frameworks directory are self-contained.
 RESIDUAL="$(otool -L "$CONTENTS/MacOS/"* "$CONTENTS/Frameworks/"*.dylib \
   "$CONTENTS/Resources/gst-plugin-scanner" 2>/dev/null |
-  grep -E '(/opt/homebrew|/usr/local/(opt|Cellar|lib))' || true)"
+  grep -E '(/opt/homebrew|/usr/local/(opt|Cellar|lib)|/Library/Frameworks/GStreamer.framework)' || true)"
 if [ -n "$RESIDUAL" ]; then
   echo "unbundled Homebrew dependencies remain:" >&2
   echo "$RESIDUAL" >&2

@@ -1,6 +1,6 @@
-# Ncast v0.2.2 — Full Test Plan and Maturity Assessment
+# Ncast v0.2.4 — Full Test Plan and Maturity Assessment
 
-This is the owner-facing acceptance guide for Ncast v0.2.2. It explains what is
+This is the owner-facing acceptance guide for Ncast v0.2.4. It explains what is
 mature, what is still a preview, and exactly how to test each capability. Use
 the verdict vocabulary at the end of each test.
 
@@ -27,7 +27,7 @@ Send and Receive on the same machine. A typical first cast is:
 
 ### Can I use the cast icon in a video player?
 
-**No, not in v0.2.2.** The cast icon inside YouTube, VLC, a browser video player,
+**No, not in v0.2.4.** The cast icon inside YouTube, VLC, a browser video player,
 Netflix, etc. speaks **Google Cast / AirPlay / Miracast**. Ncast is not
 registered as one of those targets, and those applications do not generate the
 Ncast pairing token or the Ncast authenticated handshake.
@@ -49,7 +49,7 @@ The sender captures either:
   Windows, ScreenCaptureKit on macOS).
 
 The receiver displays the decoded remote video and plays the audio. Ncast does
-not "cast a file" in v0.2.2; it casts a live source.
+not "cast a file" in v0.2.4; it casts a live source.
 
 ---
 
@@ -60,7 +60,7 @@ not "cast a file" in v0.2.2; it casts a live source.
 | Linux native engine (VP8/H.264 + Opus, auth, consent, GUI/CLI) | **Functional beta / owner-test ready** | Real media is decoded in automated independent-process tests. The Linux desktop core is the most mature part of Ncast. |
 | Linux RPM x86_64 | **Package built + install tested** | Extracted package passes the native self-test. Physical multi-device testing remains. |
 | Linux RPM arm64 | **Package built in CI** | Same engine; physical arm64 device testing remains. |
-| Linux DEB amd64/arm64 | **Package built in CI + self-test in CI** | New in v0.2.2. Physical install and multi-device testing remain. |
+| Linux DEB amd64/arm64 | **Package built in CI + self-test in CI** | New in v0.2.4. Physical install and multi-device testing remain. |
 | Nuxel arm64 RPM | **Package built in CI** | Dedicated mobile Nuxel package. Physical S10+/Nuxel device testing remains. |
 | macOS arm64/Intel DMG | **Package built in CI with bundled self-test** | The old dylibbundler hang is fixed. Physical Gatekeeper/permission/capture testing remains. |
 | Windows x86_64 installer | **Package built in CI** | GStreamer runtime is bundled. Physical SmartScreen/capture testing remains. |
@@ -162,10 +162,10 @@ Quickstart:
 
 ```sh
 # Fedora/RHEL-family receiver and sender
-sudo dnf install ./ncast-0.2.2-linux-rpm-x86_64.rpm   # or linux-rpm-arm64
+sudo dnf install ./ncast-0.2.4-linux-rpm-x86_64.rpm   # or linux-rpm-arm64
 ncast-recv --selftest --codec vp8 --timeout 40
 ncast-recv --selftest --codec h264 --timeout 40
-rpm -qpl ./ncast-0.2.2-linux-rpm-x86_64.rpm
+rpm -qpl ./ncast-0.2.4-linux-rpm-x86_64.rpm
 ```
 
 **Pass:** install succeeds, both self-tests pass, and the package contains
@@ -176,10 +176,10 @@ rpm -qpl ./ncast-0.2.2-linux-rpm-x86_64.rpm
 Quickstart:
 
 ```sh
-sudo apt install ./ncast-0.2.2-linux-deb-amd64.deb   # or linux-deb-arm64
+sudo apt install ./ncast-0.2.4-linux-deb-amd64.deb   # or linux-deb-arm64
 ncast-recv --selftest --codec vp8 --timeout 40
 ncast-recv --selftest --codec h264 --timeout 40
-dpkg-deb --contents ./ncast-0.2.2-linux-deb-amd64.deb
+dpkg-deb --contents ./ncast-0.2.4-linux-deb-amd64.deb
 ```
 
 **Pass:** install pulls the runtime dependencies, both self-tests pass, and the
@@ -190,7 +190,7 @@ package contains the five binaries plus desktop/AppStream metadata.
 Quickstart:
 
 ```sh
-sudo rpm -Uvh ./ncast-0.2.2-nuxel-arm64.rpm
+sudo rpm -Uvh ./ncast-0.2.4-nuxel-arm64.rpm
 gst-inspect-1.0 webrtcbin
 gst-inspect-1.0 vp8enc
 gst-inspect-1.0 opusenc
@@ -237,7 +237,7 @@ may warn because the installer is unsigned.
 ### T-P6 — Android preview
 
 ```sh
-adb install ncast-0.2.2-android.apk
+adb install ncast-0.2.4-android.apk
 adb shell am start -n org.ncast/.MainActivity
 ```
 
@@ -247,7 +247,7 @@ casting pass.**
 
 ### T-P7 — iOS preview
 
-1. Sign `ncast-0.2.2-ios-arm64-unsigned.ipa` with your Apple Developer identity.
+1. Sign `ncast-0.2.4-ios-arm64-unsigned.ipa` with your Apple Developer identity.
 2. Install on a device running iOS 16+.
 3. Launch **Ncast**.
 
@@ -528,27 +528,27 @@ for a in m['artifacts']:
 PY
 ```
 
-Expected artifacts for v0.2.2:
+Expected artifacts for v0.2.4:
 
 ```
-ncast-0.2.2-linux-rpm-x86_64.rpm
-ncast-0.2.2-linux-rpm-arm64.rpm
-ncast-0.2.2-linux-deb-amd64.deb
-ncast-0.2.2-linux-deb-arm64.deb
-ncast-0.2.2-nuxel-arm64.rpm
-ncast-0.2.2-windows-x86_64-setup.exe
-ncast-0.2.2-macos-arm64.dmg
-ncast-0.2.2-macos-x86_64.dmg
-ncast-0.2.2-android.apk
-ncast-0.2.2-ios-arm64-unsigned.ipa
-ncast-0.2.2-ios-xcframework.zip
+ncast-0.2.4-linux-rpm-x86_64.rpm
+ncast-0.2.4-linux-rpm-arm64.rpm
+ncast-0.2.4-linux-deb-amd64.deb
+ncast-0.2.4-linux-deb-arm64.deb
+ncast-0.2.4-nuxel-arm64.rpm
+ncast-0.2.4-windows-x86_64-setup.exe
+ncast-0.2.4-macos-arm64.dmg
+ncast-0.2.4-macos-x86_64.dmg
+ncast-0.2.4-android.apk
+ncast-0.2.4-ios-arm64-unsigned.ipa
+ncast-0.2.4-ios-xcframework.zip
 SHA256SUMS
 release-manifest.json
 sbom.json
 ```
 
 **Pass:** all files download, `SHA256SUMS` verifies, and the manifest version is
-`0.2.2`.
+`0.2.4`.
 
 ---
 

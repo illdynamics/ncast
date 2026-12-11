@@ -63,6 +63,6 @@ sed \
 # Reproducible ownership metadata: all package files are owned by root.
 # SOURCE_DATE_EPOCH is respected by dpkg-deb when it is set by CI or the caller.
 dpkg-deb --root-owner-group --build "$PKG" \
-  "$REPO_ROOT/dist/ncast-${VERSION}-debian-${DEB_ARCH}.deb"
+  "$REPO_ROOT/dist/ncast-${VERSION}-linux-deb-${DEB_ARCH}.deb"
 
-echo "Built: $REPO_ROOT/dist/ncast-${VERSION}-debian-${DEB_ARCH}.deb"
+echo "Built: $REPO_ROOT/dist/ncast-${VERSION}-linux-deb-${DEB_ARCH}.deb"

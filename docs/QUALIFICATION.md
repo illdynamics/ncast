@@ -1,4 +1,4 @@
-# Qualification Guide — v0.2.3
+# Qualification Guide — v0.2.4
 
 This guide lists every gate and how to reproduce it. A gate passes only when the
 command succeeds and the stated media evidence is present. The complete owner
@@ -57,19 +57,19 @@ Manual GUI check (owner):
 
 ```sh
 packaging/fedora/build-rpm.sh x86_64
-rpm -qpl dist/ncast-0.2.3-fedora-x86_64.rpm
-rpm -qpR dist/ncast-0.2.3-fedora-x86_64.rpm
+rpm -qpl dist/ncast-0.2.4-linux-rpm-x86_64.rpm
+rpm -qpR dist/ncast-0.2.4-linux-rpm-x86_64.rpm
 
 packaging/debian/build-deb.sh amd64
-dpkg-deb -I dist/ncast-0.2.3-debian-amd64.deb
-dpkg-deb -c dist/ncast-0.2.3-debian-amd64.deb
+dpkg-deb -I dist/ncast-0.2.4-linux-deb-amd64.deb
+dpkg-deb -c dist/ncast-0.2.4-linux-deb-amd64.deb
 ```
 
 Extract and run the packaged engine:
 
 ```sh
 TMP=$(mktemp -d)
-(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.3-fedora-x86_64.rpm | cpio -idm)
+(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.4-linux-rpm-x86_64.rpm | cpio -idm)
 "$TMP/usr/bin/ncast-recv" --selftest --codec vp8
 ```
 
@@ -77,28 +77,45 @@ Extract and run the Debian package:
 
 ```sh
 TMP=$(mktemp -d)
-dpkg-deb -x dist/ncast-0.2.3-debian-amd64.deb "$TMP"
+dpkg-deb -x dist/ncast-0.2.4-linux-deb-amd64.deb "$TMP"
 "$TMP/usr/bin/ncast-recv" --selftest --codec vp8
 ```
 
 ## 6. macOS package gate
 
-`packaging/macos/build-dmg.sh arm64` runs the bundled `ncast-recv --selftest`
-for VP8 and H.264 before creating the DMG. It also fails if any Homebrew path
-survives in `otool -L`, or if `dylibbundler` cannot resolve a dependency. This is
-the regression guard for the old `libgstaudio-1.0.0.dylib` prompt loop.
+`packaging/macos/build-dmg.sh arm64` uses Homebrew GStreamer. The x86_64 CI
+build uses the SHA256-verified official universal GStreamer 1.26.11 packages
+via `NCAST_MACOS_GSTREAMER_ROOT`. Both run the bundled `ncast-recv --selftest`
+for VP8 and H.264 before creating the DMG. They fail if any Homebrew or
+`GStreamer.framework` path survives in `otool -L`, if `dylibbundler` cannot
+resolve a dependency, or if the required `libgstnice` / WebRTC / VP8 / Opus /
+H.264 plugins are missing. This is the regression guard for the old
+`libgstaudio-1.0.0.dylib` prompt loop and the GStreamer 1.28
+`libnice-gstreamer` split.
 
-## 7. Physical / platform gates (owner)
+## 7. iOS package gate
+
+`packaging/ios/build-ios.sh` builds the Rust XCFramework for device and
+simulator, generates the XcodeGen project, and produces:
+
+- `dist/ncast-0.2.4-ios-arm64-unsigned.ipa`
+- `dist/ncast-0.2.4-ios-xcframework.zip`
+
+The IPA is intentionally unsigned; CI verifies the `.app` binary is arm64 and
+that the IPA/XCFramework zip are non-empty. Physical installation requires the
+owner to sign the IPA with an Apple Developer identity.
+
+## 8. Physical / platform gates (owner)
 
 Record `PHYSICAL_PASS` only after observing real media on real hardware:
 
-- Fedora laptop screen + microphone → Fedora receiver.
-- Debian/Ubuntu sender or receiver using the `.deb` package.
-- Windows sender → Fedora receiver (and reverse).
-- macOS ARM64 and Intel sender → Fedora receiver.
+- Linux RPM laptop screen + microphone → Linux RPM receiver.
+- Linux DEB sender or receiver using the `.deb` package.
+- Windows sender → Linux RPM receiver (and reverse).
+- macOS arm64 / x86_64 sender → Linux RPM receiver.
 - Nuxel S10+ receive/cast with the Nuxel RPM.
 - Android casting (blocked until implemented).
-- iOS casting (not implemented; preview only).
+- iOS casting (not implemented; preview IPA/XCFramework only).
 - Ethernet/Wi-Fi, IPv4/IPv6/hostname, routed namespace and ZeroTier.
 - 30-minute endurance and manual reconnect.
 

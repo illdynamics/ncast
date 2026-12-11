@@ -1,4 +1,4 @@
-# Troubleshooting — v0.2.3
+# Troubleshooting — v0.2.4
 
 ## `selftest failed: timed out waiting for media`
 

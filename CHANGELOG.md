@@ -2,6 +2,37 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## v0.2.4 (2026-12-11) — unified release matrix and iOS
+
+### Release workflow
+- Replace the separate platform workflows with one combined workflow:
+  **Build Ncast — Linux, Windows, macOS, iOS and Android**.
+- Publish the exact check names requested for the release matrix:
+  `Linux RPM arm64`, `Linux RPM x86_64`, `Linux DEB arm64`,
+  `Linux DEB x86_64`, `Nuxel RPM arm64`, `Windows EXE x86_64`,
+  `macOS arm64 DMG`, `macOS x86_64 DMG`, `Android APK` and `iOS`.
+- Add `Verify release artifacts` and gate publication on a byte-for-byte
+  comparison of the uploaded release assets and `SHA256SUMS`.
+- Rename the Fedora/Debian package outputs to the generic Linux names
+  `ncast-0.2.4-linux-rpm-*` and `ncast-0.2.4-linux-deb-*`.
+
+### iOS
+- Add the iOS IPA/XCFramework to the release matrix and manifest.
+- Keep the unsigned IPA workflow: users must sign it with their own Apple
+  Developer identity before installing on a device.
+- Bump the XcodeGen `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`.
+
+### Packaging and qualification
+- Fix the Debian builder to honour `CARGO_TARGET_DIR` when CI builds inside a
+  Debian trixie container.
+- Install Homebrew `libnice-gstreamer`, bundle `libgstnice`, require it during
+  macOS qualification, and de-duplicate `LC_RPATH` on Frameworks dylibs.
+- Preserve the v0.2.2/v0.2.3 media, daemon, Windows, macOS and Debian fixes
+  while integrating the v0.2.3 Debian/Fedora packaging split into `main`.
+- Bump every platform metadata representation to `v0.2.4`, including the Rust
+  workspace/lockfile, RPM specs, AppStream metadata, macOS bundle, Windows
+  installer, Android `versionName`/`versionCode` and iOS project metadata.
+
 ## v0.2.3 (2026-12-11) — Debian/Ubuntu release
 
 ### Linux packaging

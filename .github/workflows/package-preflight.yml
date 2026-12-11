@@ -14,45 +14,13 @@ on:
       - 'android/**'
       - 'packaging/**'
       - '.github/workflows/**'
-      - 'tools/check_version.py'
+      - 'tools/**'
 permissions:
   contents: read
 concurrency:
   group: package-preflight-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  qualification:
-    uses: ./.github/workflows/ci.yml
-  fedora:
-    needs: qualification
-    uses: ./.github/workflows/build-fedora.yml
-  debian:
-    needs: qualification
-    uses: ./.github/workflows/build-debian.yml
-  nuxel:
-    needs: qualification
-    uses: ./.github/workflows/build-nuxel.yml
-  windows:
-    needs: qualification
-    uses: ./.github/workflows/build-windows.yml
-  macos:
-    needs: qualification
-    uses: ./.github/workflows/build-macos.yml
-  android:
-    needs: qualification
-    uses: ./.github/workflows/build-android.yml
-  ios:
-    needs: qualification
-    uses: ./.github/workflows/build-ios.yml
-  verify:
-    needs: [fedora, debian, nuxel, windows, macos, android, ios]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ncast-*
-          merge-multiple: true
-          path: dist
-      - run: python3 tools/release_manifest.py "$(cat VERSION)" dist
-      - run: cd dist && sha256sum --strict -c SHA256SUMS
+  build-and-verify:
+    name: Build and verify
+    uses: ./.github/workflows/release-build.yml
