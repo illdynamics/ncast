@@ -45,7 +45,9 @@ jobs:
   ios:
     name: iOS
     needs: qualification
-    runs-on: macos-latest
+    # macos-latest currently maps to an image that is not provisioned for this
+    # repository; macos-15 is the Apple-silicon label that actually runs here.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +72,9 @@ jobs:
   macos_arm64:
     name: macOS arm64 DMG
     needs: qualification
-    runs-on: macos-latest
+    # macos-latest is not provisioned for this repository; macos-15 is the
+    # Apple-silicon runner that builds the arm64 DMG.
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -110,8 +114,8 @@ jobs:
     name: macOS x86_64 DMG
     needs: qualification
     # Build on a native Intel runner so Homebrew GStreamer libraries match the
-    # requested architecture. macos-26-intel is the current Intel label.
-    runs-on: macos-26-intel
+    # requested architecture. macos-15-intel is the provisioned Intel label.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
