@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  nuxel-aarch64:
+  nuxel-arm64:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
@@ -25,6 +25,6 @@ jobs:
           '
       - uses: actions/upload-artifact@v4
         with:
-          name: ncast-nuxel-aarch64-rpm
-          path: dist/ncast-*-nuxel-aarch64.rpm
+          name: ncast-nuxel-arm64-rpm
+          path: dist/ncast-*-nuxel-arm64.rpm
           if-no-files-found: error

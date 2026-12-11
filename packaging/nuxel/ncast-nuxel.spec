@@ -1,7 +1,7 @@
 %global appname ncast
 %define debug_package %{nil}
 Name:           ncast
-Version:        0.2.1
+Version:        0.2.2
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks (Nuxel)
 License:        Proprietary
@@ -69,9 +69,9 @@ install -m 0755 target/release/ncast-recv %{buildroot}%{_bindir}/ncast-recv
 install -m 0755 target/release/ncast-send %{buildroot}%{_bindir}/ncast-send
 
 install -d %{buildroot}%{_datadir}/applications
-install -m 0644 packaging/fedora/ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
+install -m 0644 packaging/nuxel/org.ncast.Ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
 install -d %{buildroot}%{_datadir}/metainfo
-install -m 0644 packaging/fedora/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
+install -m 0644 packaging/nuxel/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 
 install -d %{buildroot}%{_datadir}/icons/hicolor/512x512/apps
 install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/ncast.png
@@ -94,6 +94,11 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
+* Fri Dec 11 2026 Ncast contributors - 0.2.2-1
+- Split Linux releases into RPM and Debian packages for x86_64 and arm64.
+- Keep the dedicated Nuxel arm64 mobile package.
+- Fix macOS runtime bundling and add an unsigned iOS preview build.
+
 * Thu Dec 10 2026 Ncast contributors - 0.2.1-1
 - First-cast beta candidate; CI formatting and version synchronization.
 

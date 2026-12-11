@@ -50,8 +50,8 @@ def main() -> int:
     if not local or any(p["version"] != semver for p in local):
         fail("local Cargo.lock package versions differ from VERSION")
 
-    # RPM specs (Fedora + Nuxel).
-    for spec in ["packaging/fedora/ncast.spec", "packaging/nuxel/ncast-nuxel.spec"]:
+    # RPM specs (Linux + Nuxel).
+    for spec in ["packaging/linux/rpm/ncast.spec", "packaging/nuxel/ncast-nuxel.spec"]:
         p = ROOT / spec
         if not p.exists():
             fail(f"missing {spec}")
@@ -83,8 +83,18 @@ def main() -> int:
     if f'versionName "{semver}"' not in g:
         fail("Android versionName does not match")
     m = re.search(r"versionCode\s+(\d+)", g)
-    if not m or int(m.group(1)) < 3:
-        fail("Android versionCode must be at least 3 for this and later releases")
+    if not m or int(m.group(1)) < 4:
+        fail("Android versionCode must be at least 4 for this and later releases")
+
+    # iOS XcodeGen project metadata.
+    project = ROOT / "ios/project.yml"
+    if not project.exists():
+        fail("missing ios/project.yml")
+    project_text = read(project)
+    if f'MARKETING_VERSION: "{semver}"' not in project_text:
+        fail("iOS MARKETING_VERSION does not match VERSION")
+    if 'CURRENT_PROJECT_VERSION: "4"' not in project_text:
+        fail("iOS CURRENT_PROJECT_VERSION must be at least 4")
 
     print("All platform version metadata is consistent.")
     return 0

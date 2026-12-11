@@ -4,11 +4,13 @@ No production signing credentials are available in this environment. Every packa
 
 | Platform | Signing status | User-visible consequence |
 |---|---|---|
-| Fedora RPM | unsigned | `dnf`/`rpm` installs fine but no GPG signature |
-| Nuxel RPM | unsigned | same as Fedora |
+| Linux RPM | unsigned | `dnf`/`rpm` installs fine but no GPG signature |
+| Linux DEB | unsigned | `apt`/`dpkg` installs fine but no repository signature |
+| Nuxel RPM | unsigned | same as the Linux RPM |
 | Windows EXE | unsigned | SmartScreen may warn |
 | macOS DMG | ad-hoc signed (no Developer ID/notarization) | Gatekeeper will warn on first launch |
 | Android APK | development/debug-signed | installable directly; not suitable for Play Store; upgrades require a stable key |
+| iOS IPA | unsigned | CI has no Apple signing identity; the user must sign the IPA |
 
 ## How production signing would be enabled
 

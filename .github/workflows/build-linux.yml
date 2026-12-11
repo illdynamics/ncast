@@ -1,0 +1,106 @@
+name: Ncast Linux build
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-rpm-x86_64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux x86_64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel \
+              glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel \
+              gstreamer1-plugins-bad-free-devel pkgconf-pkg-config
+            packaging/linux/rpm/build-rpm.sh x86_64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-rpm-x86_64
+          path: dist/ncast-*-linux-rpm-x86_64.rpm
+          if-no-files-found: error
+
+  linux-rpm-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux arm64 RPM in Fedora container
+        run: |
+          docker run --rm -v "$PWD":/src -w /src fedora:latest bash -c '
+            set -euo pipefail
+            dnf install -y --setopt=install_weak_deps=False \
+              git rust cargo gcc-c++ make rpm-build \
+              libX11-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+              libXi-devel libxkbcommon-devel wayland-devel \
+              mesa-libGL-devel mesa-libEGL-devel \
+              glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel \
+              gstreamer1-plugins-bad-free-devel pkgconf-pkg-config
+            packaging/linux/rpm/build-rpm.sh arm64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-rpm-arm64
+          path: dist/ncast-*-linux-rpm-arm64.rpm
+          if-no-files-found: error
+
+  linux-deb-x86_64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install build and runtime dependencies
+        run: |
+          bash tools/install-ci-deps.sh \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer-plugins-bad1.0-dev \
+            libnice-dev libxkbcommon-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev libwayland-dev pkg-config \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice \
+            gstreamer1.0-tools gstreamer1.0-libav
+      - name: Build and qualify Debian package
+        run: |
+          packaging/linux/deb/build-deb.sh x86_64
+          ./target/release/ncast-recv --selftest --codec vp8 --timeout 40
+          ./target/release/ncast-recv --selftest --codec h264 --timeout 40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-deb-x86_64
+          path: dist/ncast-*-linux-deb-amd64.deb
+          if-no-files-found: error
+
+  linux-deb-arm64:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install build and runtime dependencies
+        run: |
+          bash tools/install-ci-deps.sh \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer-plugins-bad1.0-dev \
+            libnice-dev libxkbcommon-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev libwayland-dev pkg-config \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice \
+            gstreamer1.0-tools gstreamer1.0-libav
+      - name: Build and qualify Debian package
+        run: |
+          packaging/linux/deb/build-deb.sh arm64
+          ./target/release/ncast-recv --selftest --codec vp8 --timeout 40
+          ./target/release/ncast-recv --selftest --codec h264 --timeout 40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-linux-deb-arm64
+          path: dist/ncast-*-linux-deb-arm64.deb
+          if-no-files-found: error

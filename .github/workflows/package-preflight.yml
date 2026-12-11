@@ -3,12 +3,14 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - cs/ncast-first-cast-v0.2.0
+      - main
+      - 'cs/**'
     paths:
       - VERSION
       - Cargo.toml
       - Cargo.lock
       - 'crates/**'
+      - 'ios/**'
       - 'android/**'
       - 'packaging/**'
       - '.github/workflows/**'
@@ -21,9 +23,9 @@ concurrency:
 jobs:
   qualification:
     uses: ./.github/workflows/ci.yml
-  fedora:
+  linux-rpm:
     needs: qualification
-    uses: ./.github/workflows/build-fedora.yml
+    uses: ./.github/workflows/build-linux.yml
   nuxel:
     needs: qualification
     uses: ./.github/workflows/build-nuxel.yml
@@ -36,8 +38,11 @@ jobs:
   android:
     needs: qualification
     uses: ./.github/workflows/build-android.yml
+  ios:
+    needs: qualification
+    uses: ./.github/workflows/build-ios.yml
   verify:
-    needs: [fedora, nuxel, windows, macos, android]
+    needs: [linux-rpm, nuxel, windows, macos, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,17 @@
+[package]
+name = "ncast-ios"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "C FFI bridge exposing the shared Ncast identity and pairing core to iOS."
+
+[lib]
+name = "ncast_ios"
+crate-type = ["staticlib"]
+
+[dependencies]
+ncast-core.workspace = true
+ncast-security.workspace = true
+hex.workspace = true
+serde_json.workspace = true

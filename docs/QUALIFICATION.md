@@ -1,7 +1,8 @@
-# Qualification Guide — v0.2.1
+# Qualification Guide — v0.2.2
 
 This guide lists every gate and how to reproduce it. A gate passes only when the
-command succeeds and the stated media evidence is present.
+command succeeds and the stated media evidence is present. The complete owner
+test matrix is [../testing.md](../testing.md).
 
 ## 1. Static and unit gates
 
@@ -22,8 +23,9 @@ cargo build -p ncast-recv
 ./target/debug/ncast-recv --selftest --codec h264 --timeout 40
 ```
 
-Required: `selftest ok` with `video_buffers >= 100`, changing frames and decoded
-audio buffers.
+Required: `selftest ok` with `video_buffers >= 100`, genuinely changing frames
+and decoded audio buffers. The changed-frame hash ignores PTS, so a static source
+cannot pass the motion gate.
 
 ## 3. Independent-process authenticated interop
 
@@ -51,31 +53,43 @@ Manual GUI check (owner):
 4. Verify live changing video in the window and audible audio.
 5. Press Stop on both sides and confirm the session state returns to stopped.
 
-## 5. Package gates
+## 5. Linux package gates
 
 ```sh
-packaging/fedora/build-rpm.sh x86_64
-rpm -qpl dist/ncast-0.2.1-fedora-x86_64.rpm
-rpm -qpR dist/ncast-0.2.1-fedora-x86_64.rpm
+packaging/linux/rpm/build-rpm.sh x86_64
+rpm -qpl dist/ncast-0.2.2-linux-rpm-x86_64.rpm
+rpm -qpR dist/ncast-0.2.2-linux-rpm-x86_64.rpm
+
+packaging/linux/deb/build-deb.sh x86_64
+dpkg-deb --info dist/ncast-0.2.2-linux-deb-amd64.deb
+dpkg-deb --contents dist/ncast-0.2.2-linux-deb-amd64.deb
 ```
 
 Extract and run the packaged engine:
 
 ```sh
 TMP=$(mktemp -d)
-(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.1-fedora-x86_64.rpm | cpio -idm)
+(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.2-linux-rpm-x86_64.rpm | cpio -idm)
 "$TMP/usr/bin/ncast-recv" --selftest --codec vp8
 ```
 
-## 6. Physical / platform gates (owner)
+## 6. macOS package gate
+
+`packaging/macos/build-dmg.sh arm64` runs the bundled `ncast-recv --selftest`
+for VP8 and H.264 before creating the DMG. It also fails if any Homebrew path
+survives in `otool -L`, or if `dylibbundler` cannot resolve a dependency. This is
+the regression guard for the old `libgstaudio-1.0.0.dylib` prompt loop.
+
+## 7. Physical / platform gates (owner)
 
 Record `PHYSICAL_PASS` only after observing real media on real hardware:
 
-- Fedora laptop screen + microphone → Fedora receiver.
-- Windows sender → Fedora receiver (and reverse).
-- macOS ARM64 and Intel sender → Fedora receiver.
-- Nuxel S10+ receive/cast with the Nuxel RPM.
+- Linux RPM/DEB sender → Linux receiver (VP8 and H.264).
+- Nuxel arm64 receive/cast with the Nuxel RPM.
+- Windows sender → Linux receiver (and reverse).
+- macOS ARM64 and Intel sender → Linux receiver (and reverse).
 - Android casting (blocked until implemented).
+- iOS casting (not implemented; preview only).
 - Ethernet/Wi-Fi, IPv4/IPv6/hostname, routed namespace and ZeroTier.
 - 30-minute endurance and manual reconnect.
 
