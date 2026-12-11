@@ -26,8 +26,8 @@ jobs:
             brew-${{ runner.os }}-${{ runner.arch }}-
       - name: Install GStreamer and bundling tools
         run: |
-          brew install --force-bottle gstreamer libnice pkg-config dylibbundler \
-            || brew install gstreamer libnice pkg-config dylibbundler
+          brew install --force-bottle gstreamer libnice libnice-gstreamer pkg-config dylibbundler \
+            || brew install gstreamer libnice libnice-gstreamer pkg-config dylibbundler
           GST="$(brew --prefix gstreamer)/bin/gst-inspect-1.0"
           "$GST" webrtcbin
           "$GST" vp8enc
@@ -63,8 +63,8 @@ jobs:
             brew-${{ runner.os }}-${{ runner.arch }}-
       - name: Install GStreamer and bundling tools
         run: |
-          brew install --force-bottle gstreamer libnice pkg-config dylibbundler \
-            || brew install gstreamer libnice pkg-config dylibbundler
+          brew install --force-bottle gstreamer libnice libnice-gstreamer pkg-config dylibbundler \
+            || brew install gstreamer libnice libnice-gstreamer pkg-config dylibbundler
           GST="$(brew --prefix gstreamer)/bin/gst-inspect-1.0"
           "$GST" webrtcbin
           "$GST" vp8enc

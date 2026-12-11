@@ -42,7 +42,7 @@ if [ -z "$GST_PREFIX" ] || [ ! -d "$GST_PREFIX/lib/gstreamer-1.0" ]; then
 fi
 
 PREFIXES=("$BREW_PREFIX")
-for formula in gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice opus libvpx x264 openh264; do
+for formula in gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice libnice-gstreamer opus libvpx x264 openh264; do
   p="$(brew --prefix "$formula" 2>/dev/null || true)"
   if [ -n "$p" ] && [ -d "$p" ]; then
     PREFIXES+=("$p")
@@ -63,7 +63,7 @@ if [ "$COPIED" -ne 1 ]; then
 fi
 
 # Fail early if the plugin set cannot actually perform the Ncast media path.
-for required in libgstwebrtc libgstvpx libgstopus libgstcoreelements; do
+for required in libgstwebrtc libgstnice libgstvpx libgstopus libgstcoreelements; do
   if ! ls "$CONTENTS/Resources/gstreamer-1.0/${required}"*.dylib >/dev/null 2>&1; then
     echo "required GStreamer plugin missing: ${required}" >&2
     exit 1
@@ -144,6 +144,10 @@ dedupe_rpaths() {
 
 for binary in "$CONTENTS/MacOS/"*; do
   dedupe_rpaths "$binary"
+done
+for library in "$CONTENTS/Frameworks/"*.dylib; do
+  [ -e "$library" ] || continue
+  dedupe_rpaths "$library"
 done
 for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
   [ -e "$plugin" ] || continue
