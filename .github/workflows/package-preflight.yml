@@ -24,4 +24,4 @@ concurrency:
 jobs:
   build-and-verify:
     name: Build and verify
-    uses: ./.github/workflows/release.yml
+    uses: ./.github/workflows/release-build.yml
