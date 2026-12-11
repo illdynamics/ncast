@@ -133,9 +133,13 @@ for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
   install_name_tool -id "@loader_path/$(basename "$plugin")" "$plugin"
 done
 
-# Fail closed if any Homebrew path survived bundling; such a DMG would only run
-# on machines with Homebrew installed.
-RESIDUAL="$(otool -L "$CONTENTS/MacOS/"* "$CONTENTS/Resources/gstreamer-1.0/"*.dylib \
+# Fail closed if the executable layer still references Homebrew. Plugin dylibs
+# are intentionally checked through the packaged self-tests below instead: some
+# optional GStreamer plugins (for example the Python bindings) pull in Homebrew
+# frameworks that Ncast never loads, and GStreamer skips unloadable plugins
+# gracefully. What matters is that the Ncast binaries, the plugin scanner and
+# the Frameworks directory are self-contained.
+RESIDUAL="$(otool -L "$CONTENTS/MacOS/"* "$CONTENTS/Frameworks/"*.dylib \
   "$CONTENTS/Resources/gst-plugin-scanner" 2>/dev/null |
   grep -E '(/opt/homebrew|/usr/local/(opt|Cellar|lib))' || true)"
 if [ -n "$RESIDUAL" ]; then
