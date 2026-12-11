@@ -119,9 +119,9 @@ for bin in ncast-app ncast-recv ncast-send ncastd ncastctl; do
 done
 for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
   [ -e "$plugin" ] || continue
-  run_bundler "$plugin" "@loader_path/../../Frameworks"
+  run_bundler "$plugin" "@executable_path/../Frameworks"
 done
-run_bundler "$CONTENTS/Resources/gst-plugin-scanner" "@loader_path/../Frameworks"
+run_bundler "$CONTENTS/Resources/gst-plugin-scanner" "@executable_path/../Frameworks"
 
 # Normalize each plugin's install name. dylibbundler rewrites dependencies but
 # leaves the target plugin's own LC_ID_DYLIB pointing at the Homebrew plugin
