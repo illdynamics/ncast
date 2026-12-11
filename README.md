@@ -13,116 +13,193 @@
   <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
 </p>
 
-**Current release: `v0.1.0`** — a build-qualified cross-platform beta, not a fully hardware-qualified production release.
+**Version: `v0.2.1` — first-cast beta.** Linux/Fedora casting is implemented and
+qualified end-to-end in automated tests. Windows/macOS packaging, Android media,
+physical capture and cross-device interoperability still require completion or
+owner hardware testing. See the honest status matrix below and
+[docs/OWNER-TEST-v0.2.1.md](docs/OWNER-TEST-v0.2.1.md).
 
-Ncast is an independent, local-first casting protocol and application suite. It owns device identity, discovery, pairing, session negotiation and control, and it carries media over standard encrypted transports. It does **not** require Google Cast, AirPlay, Miracast, a Google account, or any mandatory cloud service.
+Ncast is an independent, local-first casting system. It owns device identity,
+pairing, authenticated session negotiation and media transport, and it carries
+real video and audio over DTLS-SRTP. It does **not** require Google Cast,
+AirPlay, Miracast, a Google account, Google Play Services, or any mandatory cloud
+service.
 
-> **Download:** <https://github.com/illdynamics/ncast/releases/latest>
+## What actually works in v0.2.1
 
-## What Ncast is
+- **Real native sender and receiver.** A send-only GStreamer `webrtcbin`
+  pipeline encodes VP8 or H.264 video plus Opus audio; an independent
+  receive-only pipeline depayloads, decodes and renders the result.
+- **Real decoded media, not status text.** Automated tests require at least 100
+  decoded video buffers, at least 10 pixel-changing frames and decoded Opus audio
+  buffers at the receiver. The GUI receives decoded RGBA frames and renders them
+  in the window.
+- **Mutual authentication and pairing.** Fresh Ed25519-signed transcripts bind
+  both identities, roles, version, session nonce, SDP and both DTLS
+  fingerprints. First use requires a single-use 256-bit out-of-band pairing
+  proof. Wrong secrets, untrusted identities, wrong fingerprints and explicit
+  consent denial are rejected before media.
+- **Functional Cast, Receive, Stop and consent controls.** The desktop GUI is
+  wired to the same session engine as the CLI.
+- **Fedora RPM with the real engine.** The package installs and runs the real
+  native receiver self-test: `ncast-recv --selftest --codec vp8` and
+  `--codec h264`.
+- **Ethernet/Wi-Fi/routed IP.** Connections are ordinary IPv4, IPv6 or hostname
+  TCP endpoints; no broadcast, subnet or interface name is hardcoded.
 
-- **One shared protocol** across Linux, Windows, macOS and Android (`ncast.control.v1`, deterministic CBOR, WebRTC media transport).
-- **Local-first networking** over Ethernet, Wi-Fi, routed private networks and ZeroTier. IPv4 and IPv6.
-- **Secure by default** — Ed25519 device identities, single-use pairing tokens, persistent trust records, explicit receiver consent, and permission-gated capture. Discovery is never treated as authentication.
-- **No mandatory cloud.** Ncast talks device-to-device on your own networks.
+## Status matrix
 
-## What this release contains
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| VP8 + Opus native send/receive | **RUNTIME_PASS** | Independent processes decode ≥100 changing frames and Opus audio |
+| H.264 + Opus native send/receive | **RUNTIME_PASS** | Same gate with `openh264enc`/decode |
+| Video-only VP8 session | **RUNTIME_PASS** | Automated interop case |
+| Pairing, mutual signatures, transcript binding | **RUNTIME_PASS** | Positive and negative automated cases |
+| Consent denial / wrong token / wrong fingerprint | **RUNTIME_PASS** | Automated rejection cases |
+| GUI Cast/Receive/Stop and live decoded video | **IMPLEMENTED / TESTED** | AppSink RGBA delivery test; GUI compiles and uses the real engine |
+| Fedora x86_64 RPM | **PACKAGE_BUILT / INSTALL_TESTED** | Extracted package passes native media self-test |
+| Fedora aarch64 / Nuxel RPM | **PACKAGE_BUILT in CI** (expected) | Physical device test `NEEDS_OWNER_TEST` |
+| Windows x86_64 installer | **PACKAGE_BUILT in CI** (attempted) | GStreamer runtime bundling implemented; physical test `NEEDS_OWNER_TEST` |
+| macOS ARM64 / Intel DMG | **PACKAGE_BUILT in CI** (attempted) | GStreamer bundling implemented; physical test `NEEDS_OWNER_TEST` |
+| Android casting | **BLOCKED** | The current APK exposes identity/pairing preview only; no MediaProjection/WebRTC media engine yet |
+| Real screen capture | **NEEDS_OWNER_TEST** | PipeWire/X11 and Windows/macOS backends are selected at runtime; no display in CI |
+| Native-to-browser receiver | **NOT IMPLEMENTED** | Browser lab exists but is not the production authenticated receiver |
+| Adaptive bitrate / automatic reconnect | **NOT IMPLEMENTED** | Fixed bitrate; a new session can be started manually |
+| ZeroTier / routed physical test | **NEEDS_OWNER_TEST** | No overlay peers available in the build environment |
 
-| Area | Status |
-|---|---|
-| Wire protocol, deterministic CBOR, session state machine | Implemented and tested |
-| Device identity, pairing, trust store | Implemented and tested |
-| Discovery (interface enumeration, DNS-SD) | Implemented; active mDNS browsing is a roadmap item |
-| Desktop GUI (`ncast-app`) | Implemented on Linux/Windows/macOS: cast/receive configuration, identity, first-use pairing, trusted-device management, status |
-| Native media sender path (GStreamer `webrtcbin`) | Implemented and self-tested |
-| Native two-peer WebRTC receive decode | Blocked in this sandbox (see `docs/STATUS.md`) |
-| Screen/microphone/system-audio capture | Permission-gated platform backends are the next milestone; **not yet wired** in this build |
-| Physical LAN/WLAN/ZeroTier/browser interoperability | `NEEDS_OWNER_TEST` |
+`READY_FOR_OWNER_BETA_TEST` is **not** claimed for all platforms. The Linux/Fedora
+casting core is ready for owner physical testing; Android media and the
+Windows/macOS runtime bundles have not completed functional qualification.
 
-Never treat compilation or packaging as proof of working screen mirroring. The exact qualification status of every platform is recorded in `docs/INTEROPERABILITY-MATRIX.md`.
+## Install (v0.2.1 prerelease artifacts)
 
-## Supported platforms
+```sh
+# Fedora x86_64
+sudo dnf install ./ncast-0.2.1-fedora-x86_64.rpm
 
-| Platform | Architecture | Package | Qualification |
-|---|---|---|---|
-| Fedora Linux | x86_64 | `.rpm` | Package built and verified locally |
-| Fedora Linux | aarch64 | `.rpm` | Built in CI (ARM runner) |
-| Nuxel (native mobile Linux) | aarch64 | `.rpm` | Dedicated package, built in CI |
-| Microsoft Windows | x86_64 | `.exe` (NSIS installer) | Built in CI |
-| Apple macOS | Apple Silicon (arm64) | `.dmg` | Built in CI |
-| Apple macOS | Intel (x86_64) | `.dmg` | Built in CI |
-| Android | arm64-v8a (+ armv7/x86_64) | `.apk` | Development-signed APK built in CI |
+# Fedora aarch64
+sudo dnf install ./ncast-0.2.1-fedora-aarch64.rpm
 
-**Supported** means the package is genuinely generated and installable. **Qualified** means it has additionally been installed and exercised on real hardware, which is reported separately and honestly in `docs/INTEROPERABILITY-MATRIX.md`.
+# Nuxel aarch64
+sudo rpm -Uvh ./ncast-0.2.1-nuxel-aarch64.rpm
+```
 
-## Install
+Windows: run `ncast-0.2.1-windows-x86_64-setup.exe`.
+macOS: open the matching `.dmg` and drag `Ncast.app` to Applications.
+Android: `adb install ncast-0.2.1-android.apk` — **preview only**, casting is not
+yet implemented.
 
-See [docs/INSTALLATION.md](docs/INSTALLATION.md) for per-platform instructions.
+`ncast-0.2.1-fedora-x86_64.rpm` depends on the real GStreamer runtime:
+`gstreamer1`, `gstreamer1-plugins-base`, `gstreamer1-plugins-good`,
+`gstreamer1-plugins-bad-free`, `gstreamer1-plugin-openh264`,
+`libnice-gstreamer1` and `pipewire-gstreamer`.
 
-- **Fedora x86_64:** `sudo dnf install ./ncast-0.1.0-fedora-x86_64.rpm`
-- **Fedora ARM64:** `sudo dnf install ./ncast-0.1.0-fedora-aarch64.rpm`
-- **Nuxel:** `sudo rpm -Uvh ./ncast-0.1.0-nuxel-aarch64.rpm`
-- **Windows:** run `ncast-0.1.0-windows-x86_64-setup.exe`
-- **macOS:** open `ncast-0.1.0-macos-arm64.dmg` or `ncast-0.1.0-macos-x86_64.dmg`, drag `Ncast.app` to Applications
-- **Android:** install `ncast-0.1.0-android.apk` (development signing; see `docs/SIGNING.md`)
+## First cast
 
-## Quick start
+On the receiver (Fedora example):
 
-1. Install the package for your platform.
-2. Launch **Ncast**.
-3. Choose **Cast** (sender) or **Receive** (receiver).
-4. On the receiver, generate a pairing token and share it out-of-band with the sender.
-5. On the sender, add the token under **Devices** to establish a first-use trust record.
-6. Review and revoke trusted devices any time under **Devices**.
+```sh
+ncast-app
+# Receive tab → Start listening → copy the ncast://pair?... token
+```
 
-Screen capture is only ever started through the operating system's explicit consent flow. This build does not yet start capture.
+On the sender:
+
+```sh
+ncast-send --connect 192.168.1.20:47878 \
+  --token 'ncast://pair?...' \
+  --codec vp8 --audio test --seconds 30
+```
+
+The in-window GUI performs the same operation: paste the token, choose the
+source (test pattern or screen), codec and audio, and press **Cast**. The
+receiver shows a consent prompt; no SDP is exchanged until you accept.
+
+Use `--audio test` for qualification and `--audio mic` for real microphone
+audio. Use `--source screen` for real screen capture (requires PipeWire/X11 on
+Linux, Graphics Capture on Windows, or ScreenCaptureKit support on macOS).
+
+## Verify the native media path
+
+```sh
+ncast-recv --selftest --codec vp8 --timeout 40
+ncast-recv --selftest --codec h264 --timeout 40
+```
+
+A pass prints at least `video_buffers=100`, changing frames and audio buffers.
 
 ## Security and privacy
 
-Ncast never silently captures the screen, microphone, or system audio. Discovery data is untrusted. Unauthenticated peers cannot receive screen contents. No hardcoded credentials, ZeroTier addresses, or private keys exist in the repository. See [docs/SECURITY.md](docs/SECURITY.md) and [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+- Ed25519 device identities persist in an OS-private directory with atomic
+  `0600` writes (Unix) and app-private storage (Android).
+- Pairing uses a 256-bit single-use secret, fresh challenges from both parties
+  and an HMAC proof bound to both identities. Identity possession is proven by
+  a separate Ed25519 signature.
+- The final transcript binds both identities, roles, version, session, offer,
+  answer and both DTLS fingerprints before a session is declared ready.
+- Media is encrypted with DTLS-SRTP.
+- **Known limitation:** the TCP signaling stream itself is authenticated and
+  replay-protected but is not yet wrapped in TLS. An on-path observer can see
+  SDP/ICE metadata, but cannot forge, replay or alter signaling without failing
+  the Ed25519 transcript checks. TLS transport hardening remains a release
+  gate for non-beta use.
+
+See [docs/SECURITY.md](docs/SECURITY.md) and
+[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ## Architecture
 
-A shared Rust protocol core (`ncast-core`, `ncast-security`, `ncast-transport`, `ncast-discovery`) is reused by every platform. The desktop application (`ncast-app`) and the Android JNI bridge (`ncast-android`) sit on top of that core. Platform-specific capture, media, permission, and packaging backends are kept separate. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The shared Rust core is `ncast-core`, `ncast-security`, `ncast-discovery`,
+`ncast-transport`, `ncast-media` and `ncast-session`. `ncast-app` is the desktop
+control plane, `ncast-send`/`ncast-recv` are the native CLI sender/receiver, and
+`ncast-android` is the Android JNI bridge. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Documentation
-
-- [Central documentation](docs/DOCUMENTATION.md)
-- [Architecture and diagrams](docs/ARCHITECTURE.md)
-- [Cross-platform architecture](docs/CROSS-PLATFORM-ARCHITECTURE.md)
-- [Installation](docs/INSTALLATION.md)
-- [Interoperability matrix](docs/INTEROPERABILITY-MATRIX.md)
-- [Release engineering](docs/RELEASE-ENGINEERING.md)
-- [Security](docs/SECURITY.md) · [Threat model](docs/THREAT-MODEL.md)
-- [Signing](docs/SIGNING.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Build: Linux](docs/BUILD-LINUX.md) · [Nuxel](docs/BUILD-NUXEL.md) · [Windows](docs/BUILD-WINDOWS.md) · [macOS](docs/BUILD-MACOS.md) · [Android](docs/BUILD-ANDROID.md)
-- [Wire specification](spec/ncast-wire-v1.0.md)
-
-## Building from source
-
-Prerequisites: Rust stable, Python 3.10+, Node 20, and (for the native media path) GStreamer 1.26 with `webrtcbin`/`libnice`.
+## Building and testing
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
-cargo build --release -p ncast-app
+cargo build -p ncast-recv -p ncast-send
+python3 tools/native_interop.py
 ```
 
-Per-platform build instructions are in `docs/BUILD-*.md`.
+The interop harness launches two independent processes, performs the
+authenticated handshake, and requires real decoded video/audio. It also proves
+that wrong pairing secrets, untrusted identities, wrong fingerprints and
+consent denial are rejected.
 
-## Contributing
+Per-platform instructions: [Linux](docs/BUILD-LINUX.md) ·
+[Nuxel](docs/BUILD-NUXEL.md) · [Windows](docs/BUILD-WINDOWS.md) ·
+[macOS](docs/BUILD-MACOS.md) · [Android](docs/BUILD-ANDROID.md).
 
-Ncast is a small, independent project. Open an issue or pull request; keep the shared protocol interoperable, keep capture permission-gated, and do not introduce mandatory cloud or proprietary casting dependencies.
+## Documentation
 
-## License
-
-Ncast is distributed under a proprietary, all-rights-reserved license (`UNLICENSED`). See [LICENSE](LICENSE). Third-party dependencies retain their own licenses; redistributable runtime notices are documented in [docs/RELEASE-ENGINEERING.md](docs/RELEASE-ENGINEERING.md).
+- [Central documentation](docs/DOCUMENTATION.md)
+- [Owner test guide](docs/OWNER-TEST-v0.2.1.md)
+- [Architecture and diagrams](docs/ARCHITECTURE.md)
+- [Installation](docs/INSTALLATION.md)
+- [Interoperability matrix](docs/INTEROPERABILITY-MATRIX.md)
+- [Release engineering](docs/RELEASE-ENGINEERING.md)
+- [Security](docs/SECURITY.md) · [Threat model](docs/THREAT-MODEL.md)
+- [Signing](docs/SIGNING.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [First-cast audit](docs/FIRST-CAST-AUDIT.md) · [Issue log](docs/FIRST-CAST-ISSUES.md)
 
 ## Known limitations
 
-- Screen/microphone capture backends are not yet wired in this cross-platform beta.
-- Native two-peer WebRTC receive decode is blocked in this environment.
-- No Apple Developer ID, Windows Authenticode, or Android release key is configured, so packages are unsigned/development-signed and Gatekeeper/SmartScreen may warn.
-- Android TV is not yet qualified as a separate layout/remote-control target.
-- See [docs/STATUS.md](docs/STATUS.md) and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+- Android media capture/WebRTC is not implemented in the current APK.
+- Screen capture, microphone capture and physical multi-device interoperability
+  require owner hardware testing; the build environment has no display.
+- Windows/macOS runtime bundling is implemented in CI but not physically tested
+  here.
+- The browser receiver and adaptive-bitrate/automatic-reconnect features are not
+  complete.
+- Packages are self-signed, development-signed or ad-hoc signed unless release
+  signing credentials are supplied; Gatekeeper/SmartScreen may warn.
+
+## License
+
+Ncast is distributed under a proprietary, all-rights-reserved license
+(`UNLICENSED`). See [LICENSE](LICENSE). Third-party dependencies retain their own
+licenses.

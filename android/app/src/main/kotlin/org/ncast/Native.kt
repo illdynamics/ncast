@@ -11,7 +11,7 @@ object Native {
         System.loadLibrary("ncast_android")
     }
 
-    external fun deviceFingerprint(): String
-    external fun generatePairingToken(host: String, port: Int): String
+    external fun deviceFingerprint(dataDir: String): String
+    external fun generatePairingToken(dataDir: String, host: String, port: Int): String
     external fun parsePairingToken(token: String): String
 }

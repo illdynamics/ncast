@@ -10,27 +10,32 @@ use jni::JNIEnv;
 use ncast_security::{Identity, PairingSecret, PairingToken};
 use std::path::PathBuf;
 
-fn data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("NCAST_HOME") {
-        PathBuf::from(dir)
-    } else {
-        PathBuf::from("ncast-data")
+fn identity(env: &mut JNIEnv, data_dir: JString) -> Result<Identity, String> {
+    let dir: String = env.get_string(&data_dir).map_err(|e| e.to_string())?.into();
+    let dir = PathBuf::from(dir);
+    if !dir.is_absolute() {
+        return Err("identity directory must be absolute".into());
     }
-}
-
-fn identity() -> Identity {
-    Identity::load_or_create(&data_dir().join("identity.key")).unwrap_or_else(|e| {
-        eprintln!("ncast-android: identity load failed ({e}); using in-memory identity");
-        Identity::generate()
-    })
+    Identity::load_or_create(&dir.join("identity.key")).map_err(|e| e.to_string())
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_ncast_Native_deviceFingerprint(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _class: JClass,
+    data_dir: JString,
 ) -> jstring {
-    let fp = hex::encode(identity().fingerprint());
+    let id = match identity(&mut env, data_dir) {
+        Ok(id) => id,
+        Err(_) => {
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                "Ncast identity unavailable",
+            );
+            return std::ptr::null_mut();
+        }
+    };
+    let fp = hex::encode(id.fingerprint());
     match env.new_string(fp) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -41,6 +46,7 @@ pub extern "system" fn Java_org_ncast_Native_deviceFingerprint(
 pub extern "system" fn Java_org_ncast_Native_generatePairingToken(
     mut env: JNIEnv,
     _class: JClass,
+    data_dir: JString,
     host: JString,
     port: jint,
 ) -> jstring {
@@ -48,14 +54,25 @@ pub extern "system" fn Java_org_ncast_Native_generatePairingToken(
         Ok(s) => s.into(),
         Err(_) => return std::ptr::null_mut(),
     };
-    let id = identity();
+    let port = match u16::try_from(port) {
+        Ok(port) if port != 0 => port,
+        _ => {
+            let _ = env.throw_new("java/lang/IllegalArgumentException", "Invalid port");
+            return std::ptr::null_mut();
+        }
+    };
+    let id = match identity(&mut env, data_dir) {
+        Ok(id) => id,
+        Err(_) => {
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                "Ncast identity unavailable",
+            );
+            return std::ptr::null_mut();
+        }
+    };
     let secret = PairingSecret::generate();
-    let token = PairingToken::new(
-        id.fingerprint(),
-        *secret.secret_bytes(),
-        host,
-        port.max(1) as u16,
-    );
+    let token = PairingToken::new(id.fingerprint(), *secret.secret_bytes(), host, port);
     match env.new_string(token.encode()) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),

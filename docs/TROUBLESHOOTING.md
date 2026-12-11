@@ -1,29 +1,83 @@
-# Ncast Troubleshooting
+# Troubleshooting — v0.2.1
 
-## Build: missing X11/Wayland development libraries
+## `selftest failed: timed out waiting for media`
 
-Install the GUI development packages listed in `docs/BUILD-LINUX.md`.
+Check that GStreamer and the required plugins are installed:
 
-## RPM build: "Failed build dependencies"
+```sh
+gst-inspect-1.0 webrtcbin
+gst-inspect-1.0 vp8enc
+gst-inspect-1.0 vp8dec
+gst-inspect-1.0 opusenc
+gst-inspect-1.0 opusdec
+gst-inspect-1.0 nicesrc
+```
 
-Install the listed `BuildRequires` (Rust, C++, X11/Wayland/EGL `-devel` packages) or use the provided containerized CI workflow.
+On Fedora install `gstreamer1-plugins-good`, `gstreamer1-plugins-bad-free`,
+`gstreamer1-plugin-openh264` and `libnice-gstreamer1`.
 
-## macOS Gatekeeper warning
+If `nicesrc` is missing, ICE cannot connect. If `vp8dec` or `opusdec` is
+missing, the receiver cannot decode.
 
-The DMG is ad-hoc signed because no Apple Developer ID is configured. Right-click → Open the first time, or follow `docs/SIGNING.md` to sign and notarize.
+## H.264 fails but VP8 works
 
-## Windows SmartScreen warning
+Install the OpenH264 GStreamer plugin. `openh264enc` and the H.264 decoder are
+distributed separately from some base GStreamer packages.
 
-The installer is unsigned. Click "More info" → "Run anyway", or sign the binaries (`docs/SIGNING.md`).
+## Audio is missing
 
-## Android install blocked
+- Confirm the sender used `--audio test` or `--audio mic` (not `--audio none`).
+- Confirm `opusenc`/`opusdec` are installed.
+- The sender waits briefly before creating its offer so Opus caps are ready; if
+  audio still fails, run with `RUST_LOG`/GStreamer debug and report the SDP.
+- On a receiver with no audio device, `autoaudiosink` may fail; use headless
+  `--json` qualification to test decode independently of playback.
 
-Enable "install unknown apps" for the browser/file manager. The APK is development-signed; do not expect Play Protect approval.
+## Screen capture fails
 
-## Application starts but no devices appear
+- Linux: install PipeWire GStreamer plugins and set `NCAST_PIPEWIRE_NODE` if
+  the portal does not auto-select a node. X11 fallback requires `DISPLAY` and
+  `ximagesrc`.
+- Windows: install the GStreamer runtime containing
+  `d3d11screencapturesrc`.
+- macOS: grant Screen Recording permission in System Settings → Privacy &
+  Security.
+- In CI/headless mode use `--source test` / `NCAST_CAPTURE=test`.
 
-Active mDNS browsing is not yet wired in this release. Use manual IP/host entry for now, and confirm both devices are on the same reachable network (or ZeroTier).
+## Pairing token rejected
 
-## Media self-test / receive decode
+- Tokens are single-use and expire after five minutes.
+- The token must be used by the same receiver process that generated it.
+- A changed receiver identity invalidates old tokens.
+- `wrong receiver fingerprint` means the token's fingerprint does not match the
+  server; verify you connected to the intended machine.
 
-The native sender encode path is verified. The two-peer WebRTC receive decode is blocked in this sandbox; see `docs/STATUS.md` for the exact reproduction.
+## Consent never appears
+
+The GUI requires the peer to reach the authenticated handshake. Check the
+receiver's status line for authentication errors. In CLI mode, run with
+`--accept` only for automation; otherwise type `accept` when prompted.
+
+## Firewall / routed network
+
+- The receiver listens on TCP (default 47878) for signaling.
+- WebRTC uses UDP for ICE/DTLS-SRTP. Allow UDP on the negotiated port range.
+- mDNS is not required for manual IP/hostname connections.
+- ZeroTier and routed private networks work as ordinary IP; no overlay ID is
+  hardcoded.
+
+## Voice/video is choppy
+
+The current beta uses a fixed bitrate. Reduce `--width`, `--height`, `--fps` or
+`--bitrate` on the sender. Adaptive bitrate is not implemented yet.
+
+## Logs
+
+Run the CLI directly to see errors. GStreamer diagnostics:
+
+```sh
+GST_DEBUG=3 ncast-recv --selftest --codec vp8 --timeout 40
+GST_DEBUG=3 ncast-send --connect HOST:PORT --token '...' --seconds 10
+```
+
+Do not paste pairing tokens or private keys into public issue reports.

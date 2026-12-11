@@ -1,23 +1,48 @@
-# Ncast threat model — alpha foundation
+# Ncast threat model — v0.2.1
 
-Scope: Rust WebRTC application protocol, local identity/pairing services and the separate imported TCP experiment. No independent cryptographic audit has been performed.
+Scope: native Ncast sender/receiver, authenticated session service, local
+identity/trust store, WebRTC media and the GUI/CLI. No independent
+cryptographic audit has been performed.
 
-Trust boundaries: untrusted network/discovery, local device identity store, authenticated signaling, encrypted media transport, local user permission/UI, platform capture service and decoder.
+## Trust boundaries
 
-| Threat | Required control | Current evidence |
+1. Untrusted network and discovery data.
+2. Local identity and trust store.
+3. Authenticated signaling channel.
+4. DTLS-SRTP media.
+5. Local user consent and OS capture permission.
+6. Platform capture, encoder, decoder and renderer.
+
+## Threats and controls
+
+| Threat | Control | Current evidence |
 |---|---|---|
-| Discovery spoof / malicious URLs | Discovery only a hint; no auto-pair; destination allowlist and redirect policy | Rust endpoint parsing/candidate filtering; discovery is untrusted |
-| First-use MITM / certificate substitution | OOB pin or CA + verified identity transcript; pin before proof | Pairing token binds receiver identity; TLS bootstrap still open for WebRTC profile |
-| SDP/DTLS substitution, unknown-key share, reflection | Bind roles, identities, version, nonces, session, SDP hashes and DTLS fingerprints to signed transcript | Transcript implemented; not yet wired end-to-end into WebRTC session |
-| Pairing replay / guessing | Random single-use token, bounded lifetime/attempts, fresh challenges | Rust `PairingSecret` single-use/5-attempt/300s tests |
-| Malformed frames / CBOR exhaustion | 64 KiB limit; depth/item limits; strict schema and flags; reject critical unknown | Rust + Python + JS vectors, mutation/property tests |
-| Session hijack / unauthorized media | Local authenticated and consent gates; no media before both parties accept; fresh consent on reconnect | Rust session state guard; not yet connected to media |
-| Screen lock / call / mic leak | Fail closed; disable capture/queues, neutral frame, separate audio consent | Not implemented (no real capture) |
-| Resource exhaustion | Handshake deadlines, bounded queues, connection/rate limits, cancellation, safe decoder | Bounded transport queue; media queue work remains |
-| Trust store compromise | OS-protected private keys, atomic writes, permission checks, revocation | Rust identity/trust store 0600/atomic tests |
-| Token/log leakage | QR/secure input, never log secrets or include them in normal process args | Pairing token API; daemon avoids secret args/logs |
-| Network downgrade / relay abuse | Explicit signed profile selection, no silent fallback, no mandatory external servers | No mandatory STUN/TURN; profile field defined |
-| File overwrite / disk exhaustion | Opt-in recording, unique names, quotas, close on error | Legacy reference still overwrites output; production recording not implemented |
-| Supply chain / patent distribution | Dependency lock/audit, SBOM, signed artifacts, legal review of encoder distribution | Cargo.lock committed; SBOM/audit not complete |
+| Discovery spoof / malicious endpoint | Discovery is only a hint; manual endpoint is explicit; no auto-pair; no redirects | Endpoint parser tests; discovery never grants trust |
+| First-use MITM / identity substitution | Out-of-band token pins receiver fingerprint and 256-bit secret; sender verifies ServerHello fingerprint; Ed25519 signatures both ways | Positive and negative interop tests |
+| Pairing replay / guessing | Fresh 256-bit nonces, single-use secret, 300 s expiry, max 5 attempts | `ncast-security` tests + interop rejection |
+| SDP/DTLS substitution / unknown-key share | Signed transcript binds roles, identities, version, session, nonces, offer+answer digest and both DTLS fingerprints | `ncast-session` Bind verification |
+| Unauthorized media / silent capture | Receiver consent before SDP; Cast is explicit local action; permission-gated capture | Consent denial test; GUI prompt |
+| Malformed signaling / resource exhaustion | 1 MiB frame cap, typed JSON, bounded handshake/consent timeouts, bounded leaky media queues, thread join/shutdown | Code review + tests |
+| Session hijack | Session nonce + random session ID + transcript signatures; peer DTLS fingerprint checked against its SDP | Interop negative cases |
+| Trust-store compromise | OS-private directory, atomic 0600 writes, key↔fingerprint consistency check, revocation | `ncast-security` tests |
+| Token/log leakage | Token contains a secret; docs warn; daemon avoids secret process args; no secret logging | Code review |
+| Revoked peer | Revoked records are not returned by trust lookup; peer must re-pair | Trust store tests |
+| Downgrade / relay abuse | No mandatory STUN/TURN; profile/version checked; no TLS fallback claim | Code review |
+| Supply chain | `Cargo.lock`, deterministic CBOR vectors, SBOM generation workflow, no committed keys | CI workflows |
 
-Residual risks: WebRTC signaling TLS, transcript integration and receive decode are incomplete. The legacy TCP receiver must not be exposed to untrusted networks. Do not deploy as a production service.
+## Residual risks (open)
+
+1. **Signaling confidentiality:** the TCP signaling stream is authenticated but
+   not TLS-wrapped. Metadata (SDP/ICE) is visible to an on-path observer. Media
+   remains DTLS-SRTP encrypted and signaling cannot be forged.
+2. **Android:** no media engine exists, so Android cannot be evaluated as a
+   casting peer.
+3. **Browser:** no production authenticated browser receiver.
+4. **Physical capture:** screen/microphone permission and capture behavior are
+   not verified in the build environment.
+5. **Adaptive/reconnect:** fixed bitrate and manual reconnect only.
+6. **No independent audit:** the cryptographic design and implementation have
+   not been externally reviewed.
+
+Do not deploy Ncast as a production service or expose the signaling listener to
+untrusted networks until TLS transport and an external review are complete.

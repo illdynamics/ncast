@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 ncast-core.workspace = true
 ncast-security.workspace = true
+ncast-media.workspace = true
+ncast-session.workspace = true
 eframe = "0.29"
 egui = "0.29"
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -21,4 +23,3 @@ hex.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 ncast-discovery.workspace = true
-

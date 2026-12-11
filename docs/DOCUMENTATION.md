@@ -1,83 +1,160 @@
 # Ncast Documentation
 
-This is the central technical and operational reference for the Ncast ecosystem. It reflects the actual `v0.1.0` implementation and clearly distinguishes implemented, tested, experimental, planned, and blocked functionality.
+Central technical and operational reference for **Ncast v0.2.1** (first-cast
+beta). This revision reflects measured results, not planned functionality.
+Unqualified areas are labelled explicitly.
 
-## Project overview
+## Overview
 
-Ncast is an independent, local-first casting system. It owns device identity, discovery, pairing, session negotiation and control, and carries media over standard encrypted transports. It does not require Google Cast, AirPlay, Miracast, or a mandatory cloud service.
+Ncast is an independent, local-first casting system. A **sender** originates a
+cast; a **receiver** displays it. Ncast owns identity, pairing, session
+negotiation and media transport. It does not require Google Cast, AirPlay,
+Miracast, a Google account, Google Play Services, or a mandatory cloud service.
 
-Terminology: a **sender** originates a cast; a **receiver** displays it. **Pairing** establishes a persistent first-use trust relationship from an out-of-band token. **Session** is one authorized casting connection.
+Status vocabulary:
 
-### Status vocabulary
+- `RUNTIME_PASS` — measured in this repository's automated tests.
+- `IMPLEMENTED` — code exists and compiles.
+- `PACKAGE_BUILT` — a package artifact was produced by the build.
+- `INSTALL_TESTED` — the packaged binary was extracted/installed and run.
+- `NEEDS_OWNER_TEST` — requires physical hardware, a display, audio device or
+  another machine.
+- `NOT IMPLEMENTED` — no functional code yet.
+- `BLOCKED` — a software dependency prevents completion.
 
-- `IMPLEMENTED` — code exists.
-- `TESTED` — automated tests pass.
-- `EXPERIMENTAL` — present but not production-verified.
-- `PLANNED` — designed but not implemented.
-- `BLOCKED` — a known blocker prevents completion.
+## Components
 
-## Protocol
+| Crate / binary | Purpose |
+|---|---|
+| `ncast-core` | `ncast.control.v1` envelope, deterministic CBOR, message registry, session state, replay guards |
+| `ncast-security` | Ed25519 identity, atomic trust store, pairing tokens/secrets, transcript hashing, signature verification |
+| `ncast-discovery` | Interface enumeration, candidate filtering, IPv4/IPv6/hostname endpoint parsing, DNS-SD advertisement |
+| `ncast-transport` | Bounded control queue and per-direction replay guards |
+| `ncast-media` | Real GStreamer WebRTC send/receive pipelines, capture selection, decode statistics, AppSink RGBA frames |
+| `ncast-session` | Mutual authentication, pairing proof, consent, SDP/DTLS transcript binding, session thread orchestration |
+| `ncast-app` | Desktop GUI: Cast, Receive, consent, trusted devices, live remote video |
+| `ncast-send` | Native CLI sender |
+| `ncast-recv` | Native CLI receiver, listener and media self-test |
+| `ncast-daemon` (`ncastd`) | Local identity/pairing authority over a Unix socket |
+| `ncast-cli` (`ncastctl`) | Control client for `ncastd` |
+| `ncast-android` | Android JNI bridge for identity/pairing; media is not implemented |
+| `web-receiver/lab` | Same-browser WebRTC laboratory, not a production receiver |
+| `reference/tcp-v0.1` | Historical TLS/TCP reference, not wire-compatible |
 
-Normative reference: `spec/ncast-wire-v1.0.md`.
+## Native media
 
-- Wire format: a 24-byte `NCST` envelope (magic, major/minor version, kind, flags, reserved, payload length, message id) followed by a deterministic CBOR payload.
-- Deterministic CBOR subset: canonical integer keys, sorted map keys, shortest-form integers, no indefinite lengths, no floats/tags. Depth ≤ 16, ≤ 4096 items, payload ≤ 64 KiB.
-- Message registry: 22 stable control messages (`HELLO`, `PING`/`PONG`, `OFFER`/`ANSWER`, `SESSION_REQUEST`/`ACCEPT`/`REJECT`, `STREAM_START`/`STOP`, `PRIVACY_PAUSE`/`RESUME`, `PLAY`/`PAUSE`/`SEEK`/`VOLUME`, `STATS`, `ERROR`, `STOP`, `RESUME_REQUEST`/`RESPONSE`, `TRANSCRIPT_BIND`).
-- Session state machine: `Idle → Pairing → Trusted → Negotiating → Streaming → Paused/Reconnecting → Idle`. See `docs/ARCHITECTURE.md`.
-- Capability negotiation: `HELLO` carries version and role; `SESSION_REQUEST` carries profile, codecs, dimensions, fps and audio/video enablement.
-- Transport abstraction: the control channel is abstracted (`ncast-transport`); the production transport is WebRTC (GStreamer `webrtcbin`); an experimental TLS/TCP reference is retained separately and is not wire-compatible; QUIC is a future transport.
+`ncast-media` creates independent sender and receiver sessions:
 
-## Networking
+- **Sender:** `videotestsrc`/screen source → `videoconvert`/`videoscale` →
+  VP8 (`vp8enc`) or H.264 (`openh264enc` + `h264parse`) → `rtpvp8pay`/
+  `rtph264pay` → `webrtcbin`; optional audio source → `opusenc` →
+  `rtpopuspay`.
+- **Receiver:** `webrtcbin` source pad → `decodebin` → `videoconvert` →
+  `autovideosink`/AppSink/fakesink; audio → `audioconvert` → `audioresample` →
+  `autoaudiosink`/fakesink.
+- Source pads are linked synchronously in the pad-added callback. Deferring the
+  link through the GLib main context raced the first RTP buffers and caused
+  `not-linked` failures.
+- The sender waits for media readiness before creating its offer so Opus caps
+  are negotiated and the audio m-line is present.
+- Decoded buffer counters and pixel-change hashes are recorded on the decoded
+  pads. The receiver must produce at least 100 video buffers and 10 changing
+  frames in qualification.
 
-- Ethernet and Wi-Fi use the same protocol with no subnet or interface hardcoding.
-- IPv4 and IPv6 are supported by endpoint parsing and interface enumeration.
-- mDNS/DNS-SD advertisement is implemented (`_ncast._tcp.local.`); active browsing is planned.
-- Manual IP/hostname connection is implemented.
-- Routed private networks and ZeroTier work because Ncast is plain IP and does not require broadcast/mDNS.
-- Firewall requirements: the receiver listens on a chosen TCP/UDP port (default 47878); WebRTC requires ICE/DTLS-SRTP ports.
-- Reconnection: the control layer defines `RESUME_REQUEST`/`RESUME_RESPONSE`; fresh receiver consent is required on reconnect.
-- Congestion/adaptation: WebRTC/GStreamer provide congestion feedback; adaptive quality configuration is a planned app feature.
+### Source selection
 
-## Security
+| Platform | Screen source | Audio source |
+|---|---|---|
+| Linux | `pipewiresrc` (optionally `NCAST_PIPEWIRE_NODE`), X11 `ximagesrc` fallback | `autoaudiosrc` / PulseAudio / ALSA |
+| Windows | `d3d11screencapturesrc`, `gdiscreencapsrc` fallback | `wasapisrc` |
+| macOS | `avfvideosrc capture-screen=true` | `osxaudiosrc` |
 
-See `docs/SECURITY.md` and `docs/THREAT-MODEL.md`.
+`NCAST_CAPTURE=test` forces the moving test pattern on Linux. The test pattern
+is the only capture path exercised in CI; real screen capture needs owner
+hardware and OS permission.
 
-- Device identities: Ed25519 keypairs; fingerprint = SHA-256 of the public key.
-- Pairing: single-use 256-bit token, 5 attempts, 300-second window, HMAC-SHA256 proof over a domain-separated message binding both identities.
-- Persistent trust: atomic JSON trust store, `0600` on Unix, revocable.
-- Encryption: WebRTC DTLS-SRTP; the transcript hash binds roles/identities/nonces/session/SDP/DTLS fingerprints.
-- Receiver consent and capture permissions are explicit and local.
-- Threat model: untrusted discovery, first-use MITM, SDP/DTLS substitution, replay, malformed frames, session hijack, resource exhaustion, and token leakage.
+## Authenticated session protocol
 
-## Multimedia
+1. **ClientHello** — sender identity public key, fresh 256-bit nonce, profile,
+   capability and display name.
+2. **ServerHello** — receiver identity, fresh nonce, random session ID, whether
+   the sender is already trusted, and whether pairing is required.
+3. **PairProof** — for first use, HMAC-SHA256 over the receiver nonce and both
+   identities using the single-use 256-bit pairing secret.
+4. **ClientAuth / ServerAuth** — detached Ed25519 signatures over a canonical
+   domain-separated transcript containing both identities, signer role,
+   version, profile, session ID and both nonces.
+5. **Consent** — the receiver accepts or denies before any SDP is exchanged.
+6. **Offer / Answer / ICE** — SDP and trickled ICE over a bounded,
+   length-prefixed JSON stream.
+7. **Bind** — after SDP/ICE, each side signs the final transcript containing
+   the SHA-256 of the offer+answer and both DTLS fingerprints. A session is not
+   reported ready until the peer's binding verifies.
+8. **Media** — encrypted DTLS-SRTP video/audio.
+9. **Stop** — either side terminates; sockets and pipelines are torn down.
 
-- Screen capture, audio capture, encode/decode, H.264/VP8/Opus, GStreamer integration, hardware acceleration, software fallback, DMA-BUF, V4L2, A/V sync, and bitrate adaptation.
-- Implemented/tested: GStreamer sender encode path (`vp8enc`/`openh264enc` + Opus) and loopback scaffolding.
-- Blocked: native two-peer receive decode in this sandbox.
-- Planned/not wired: real screen/mic/system-audio capture on every OS; hardware encode/decode; DMA-BUF zero-copy (only claimed when the full pipeline is verified).
+Signaling frames are limited to 1 MiB and are parsed as typed JSON. No secret is
+written to logs or command-line arguments (pairing tokens contain a secret, so
+treat them as sensitive).
 
-## Platform documentation
+### Security properties and limitation
 
-- **Fedora Linux x86_64** — RPM built and verified locally; `ncast-app` binary is a valid stripped x86_64 ELF with no missing shared libraries. Capture via XDG Desktop Portal + PipeWire is planned.
-- **Fedora Linux ARM64** — same package, built on the ARM runner in CI.
-- **Nuxel ARM64** — dedicated RPM using Nuxel launcher conventions; S10+ (Linux 4.14), G7 Power (Linux 6.x mainline) and Pixel targets documented; no Android userspace; hardware encode/DMA-BUF gated behind verification; physical qualification `NOT_TESTED`.
-- **Windows x86_64** — NSIS installer built in CI; Windows Graphics Capture + WASAPI planned; unsigned without Authenticode.
-- **macOS Silicon/Intel** — `.app` + DMG built in CI; ScreenCaptureKit + Core Audio planned; minimum macOS 13.0; unsigned/ad-hoc without Developer ID.
-- **Android** — JNI bridge to the shared Rust core; APK built in CI for arm64-v8a (+ armv7/x86_64); MediaProjection/MediaCodec planned; development-signed.
-- **Browser receiver** — the `web-receiver/lab` page is an experimental lab, not yet wire-compatible with the native WebRTC profile.
+- Identity possession is proven by Ed25519 signatures; a fingerprint is never
+  treated as a public key.
+- Pairing secrets are single-use, expire after five minutes and allow at most
+  five attempts.
+- Replay is prevented by fresh challenges and session-bound signatures.
+- Identity substitution, wrong fingerprints, revoked peers, stale tokens and
+  consent denial are rejected before media negotiation.
+- **Limitation:** the TCP signaling stream is authenticated but not yet wrapped
+  in TLS. On-path observers can read SDP/ICE metadata; they cannot forge,
+  replay or alter signaling without failing Ed25519 transcript verification.
+  Media confidentiality is provided by DTLS-SRTP. TLS transport hardening is a
+  release gate for non-beta use.
 
-Each platform's install/configuration/permissions/limitations are documented in the corresponding `docs/BUILD-*.md`, `docs/INSTALLATION.md`, and `docs/INTEROPERABILITY-MATRIX.md`.
+## Discovery and connection
 
-## Development and operations
+- Manual endpoints accept `IPv4:port`, `[IPv6]:port` and `hostname:port`.
+- `ncast-discovery` advertises `_ncast._tcp.local.` with the real listening
+  port; advertisement never grants trust.
+- Ordinary OS routing is used. No interface names or overlay addresses are
+  hardcoded.
+- Ethernet, Wi-Fi, routed private networks and ZeroTier share the same path.
+  Physical ZeroTier testing requires owner peers.
 
-- Repository structure: `crates/` (Rust workspace), `android/` (Gradle), `packaging/`, `.github/workflows/`, `spec/`, `reference/`, `tests/`, `conformance/`, `tools/`, `web-receiver/`.
-- Build: `cargo build --release -p ncast-app`; tests: `cargo test --workspace --locked`; lint: `cargo clippy --workspace --all-targets -- -D warnings`; format: `cargo fmt --all --check`.
-- Versioning: authoritative `VERSION` (`v0.1.0`) with `tools/check_version.py`.
-- CI/CD: `ci.yml` plus per-platform build workflows and `release.yml`. See `docs/RELEASE-ENGINEERING.md`.
-- Artifact verification: `tools/release_manifest.py` and `tools/gen_sbom.py`.
+## GUI
 
-## Compatibility and roadmap
+The GUI uses the same `ncast-session` engine as the CLI:
 
-- Current interoperability matrix: `docs/INTEROPERABILITY-MATRIX.md`.
-- Hardware qualification matrix: recorded in `docs/INTEROPERABILITY-MATRIX.md` and `docs/CROSS-PLATFORM-AUDIT.md`.
-- Roadmap: real capture backends, receive-decode fix, active mDNS browsing, QUIC transport, Smart TV, hardware acceleration verification, and production signing.
+- **Cast:** token or manual endpoint + fingerprint, source, resolution, FPS,
+  bitrate, codec and audio. Pressing Cast starts real authentication and media.
+- **Receive:** starts a listener, displays the single-use token, shows a consent
+  request with the peer name/fingerprint/address, accepts or denies, renders
+  decoded remote video in the window and plays audio.
+- **Devices:** lists persistent trusted peers and revokes them.
+- **Stop:** tears down the socket, media session and worker threads.
+
+## Qualification
+
+Automated gates:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
+cargo build -p ncast-recv -p ncast-send
+python3 tools/native_interop.py
+```
+
+The interop harness starts two independent processes and exercises VP8+Opus,
+H.264+Opus, video-only, wrong pairing secret, untrusted identity, wrong
+fingerprint and consent denial.
+
+## Known gaps
+
+- Android MediaProjection/WebRTC casting is not implemented.
+- The production browser receiver is not implemented.
+- Adaptive bitrate and automatic reconnection are not implemented.
+- TCP signaling is not TLS-wrapped.
+- Real screen/microphone capture and physical Windows/macOS/Nuxel/multi-device
+  tests are owner-hardware gates.

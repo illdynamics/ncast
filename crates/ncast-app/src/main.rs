@@ -1,31 +1,31 @@
 //! Ncast desktop application.
 //!
-//! A shared Rust GUI (eframe/egui) that provides the Ncast control plane on
-//! Linux, Windows and macOS: device identity, cast/receive configuration,
-//! local interface inspection, first-use pairing, trusted-device management
-//! and build information. Screen/audio capture and media transport are owned
-//! by platform-specific backends and are reported as not-yet-wired where that
-//! is the case; the application never advertises capabilities it does not have.
+//! The GUI is a thin control plane over the shared [`ncast_session`] engine:
+//! Cast starts a real authenticated WebRTC sender, Receive runs a real
+//! authenticated listener, and decoded remote video is rendered in the window
+//! from decoded RGBA frames while audio plays through the system sink.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
-use ncast_security::{Identity, PairingSecret, PairingToken, TrustStore, TrustedPeer};
+use ncast_media::{
+    new_frame_slot, AudioSourceKind, DisplayMode, FrameSlot, MediaConfig, VideoCodec,
+    VideoSourceKind,
+};
+use ncast_security::{decode_fingerprint, Identity, PairingToken, TrustStore};
+use ncast_session::{
+    Consent, ConsentHandle, PeerInfo, Receiver, ReceiverParams, SenderParams, Session, SessionStats,
+};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn now_unix() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 fn app_home() -> PathBuf {
-    #[cfg(unix)]
-    if let Ok(run) = std::env::var("XDG_RUNTIME_DIR") {
-        return PathBuf::from(run).join("ncast");
+    if let Some(home) = std::env::var_os("NCAST_HOME").filter(|p| !p.is_empty()) {
+        return PathBuf::from(home);
     }
     #[cfg(windows)]
     if let Ok(appdata) = std::env::var("APPDATA") {
@@ -67,148 +67,6 @@ fn discover_interfaces() -> Vec<String> {
     }
 }
 
-#[derive(Clone, PartialEq)]
-enum Tab {
-    Cast,
-    Receive,
-    Devices,
-    About,
-}
-
-struct CastConfig {
-    width: u32,
-    height: u32,
-    fps: u32,
-    codec: usize,
-    audio: bool,
-}
-
-impl Default for CastConfig {
-    fn default() -> Self {
-        Self {
-            width: 1920,
-            height: 1080,
-            fps: 30,
-            codec: 0,
-            audio: true,
-        }
-    }
-}
-
-struct NcastApp {
-    home: PathBuf,
-    identity: Identity,
-    store: TrustStore,
-    logo: egui::TextureHandle,
-    tab: Tab,
-    cast: CastConfig,
-    receive_port: String,
-    pairing_secret: Option<PairingSecret>,
-    pairing_token: Option<String>,
-    status: String,
-    manual_token: String,
-    peer_name: String,
-    interfaces: Vec<String>,
-}
-
-impl NcastApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
-        let home = app_home();
-        let identity = Identity::load_or_create(&home.join("identity.key")).unwrap_or_else(|e| {
-            eprintln!("ncast-app: identity load failed ({e}); generating in-memory identity");
-            Identity::generate()
-        });
-        let store = TrustStore::open(home.join("peers.json")).unwrap_or_else(|e| {
-            eprintln!("ncast-app: trust store load failed: {e}");
-            TrustStore::open(home.join("peers.json.broken")).unwrap_or_else(|_| {
-                // Fresh store if the original cannot be read; never silently reuse corrupt data.
-                std::fs::remove_file(home.join("peers.json.broken")).ok();
-                TrustStore::open(home.join("peers.json")).expect("fresh trust store")
-            })
-        });
-        let logo = load_logo(cc);
-        Self {
-            home,
-            identity,
-            store,
-            logo,
-            tab: Tab::Cast,
-            cast: CastConfig::default(),
-            receive_port: "47878".to_owned(),
-            pairing_secret: None,
-            pairing_token: None,
-            status: "Ready.".to_owned(),
-            manual_token: String::new(),
-            peer_name: String::new(),
-            interfaces: discover_interfaces(),
-        }
-    }
-
-    fn push_status(&mut self, msg: impl Into<String>) {
-        self.status = msg.into();
-    }
-
-    fn begin_pairing(&mut self) {
-        let secret = PairingSecret::generate();
-        let port: u16 = self.receive_port.trim().parse().unwrap_or(47878);
-        let host = first_non_loopback_ip().unwrap_or_else(|| "0.0.0.0".to_owned());
-        let token = PairingToken::new(
-            self.identity.fingerprint(),
-            *secret.secret_bytes(),
-            host,
-            port,
-        );
-        let encoded = token.encode();
-        self.pairing_secret = Some(secret);
-        self.pairing_token = Some(encoded.clone());
-        self.push_status("Pairing token generated. Share it out-of-band with the sender.");
-    }
-
-    fn pair_with_token(&mut self) {
-        let token_str = self.manual_token.trim();
-        if token_str.is_empty() {
-            self.push_status("Enter a ncast://pair token first.");
-            return;
-        }
-        match PairingToken::parse(token_str) {
-            Ok(token) => {
-                let key = hex::encode(&token.fingerprint[..8]);
-                let peer = TrustedPeer {
-                    name: if self.peer_name.trim().is_empty() {
-                        "paired-sender".to_owned()
-                    } else {
-                        self.peer_name.trim().to_owned()
-                    },
-                    identity_pub: hex::encode(token.fingerprint),
-                    fingerprint: hex::encode(token.fingerprint),
-                    added_at_unix: now_unix(),
-                    revoked: false,
-                };
-                match self.store.upsert(&key, peer) {
-                    Ok(()) => {
-                        self.manual_token.clear();
-                        self.peer_name.clear();
-                        self.push_status(format!(
-                            "Trusted device added (first-use fingerprint {key})."
-                        ));
-                    }
-                    Err(e) => self.push_status(format!("Could not save trusted device: {e}")),
-                }
-            }
-            Err(e) => self.push_status(format!("Invalid pairing token: {e}")),
-        }
-    }
-
-    fn revoke(&mut self, key: &str) {
-        match self.store.revoke(key) {
-            Ok(true) => self.push_status(format!("Revoked {key}.")),
-            Ok(false) => self.push_status("Trusted device not found."),
-            Err(e) => self.push_status(format!("Revoke failed: {e}")),
-        }
-    }
-}
-
 #[cfg(unix)]
 fn first_non_loopback_ip() -> Option<String> {
     ncast_discovery::candidate_ips(ncast_discovery::CandidatePolicy {
@@ -227,6 +85,442 @@ fn first_non_loopback_ip() -> Option<String> {
 #[cfg(not(unix))]
 fn first_non_loopback_ip() -> Option<String> {
     None
+}
+
+fn resolve_endpoint(address: &str) -> Result<SocketAddr, String> {
+    address
+        .to_socket_addrs()
+        .map_err(|e| format!("resolve {address}: {e}"))?
+        .next()
+        .ok_or_else(|| format!("{address} resolved to no addresses"))
+}
+
+#[derive(Clone, PartialEq)]
+enum Tab {
+    Cast,
+    Receive,
+    Devices,
+    About,
+}
+
+struct CastConfig {
+    width: u32,
+    height: u32,
+    fps: u32,
+    bitrate: u32,
+    codec: usize,
+    audio: usize,
+    source: usize,
+}
+
+impl Default for CastConfig {
+    fn default() -> Self {
+        Self {
+            width: 1280,
+            height: 720,
+            fps: 30,
+            bitrate: 2500,
+            codec: 0,
+            audio: 1,
+            source: 0,
+        }
+    }
+}
+
+struct CastUi {
+    cfg: CastConfig,
+    address: String,
+    token: String,
+    expect: String,
+    session: Option<Arc<Session>>,
+    worker: Option<mpsc::Receiver<Result<Arc<Session>, String>>>,
+    status: String,
+    busy: bool,
+}
+
+struct ReceiveUi {
+    port: String,
+    token: Option<String>,
+    fingerprint: String,
+    pending: Option<PeerInfo>,
+    handle: Option<ConsentHandle>,
+    frame_slot: FrameSlot,
+    texture: Option<egui::TextureHandle>,
+    session: Option<Arc<Session>>,
+    worker: Option<mpsc::Receiver<Result<Option<Arc<Session>>, String>>>,
+    stop: Option<Arc<AtomicBool>>,
+    listening: bool,
+    status: String,
+}
+
+impl Default for ReceiveUi {
+    fn default() -> Self {
+        Self {
+            port: "47878".into(),
+            token: None,
+            fingerprint: String::new(),
+            pending: None,
+            handle: None,
+            frame_slot: new_frame_slot(),
+            texture: None,
+            session: None,
+            worker: None,
+            stop: None,
+            listening: false,
+            status: "Not listening.".into(),
+        }
+    }
+}
+
+struct NcastApp {
+    home: PathBuf,
+    identity: Identity,
+    store: TrustStore,
+    logo: egui::TextureHandle,
+    tab: Tab,
+    cast: CastUi,
+    receive: ReceiveUi,
+    interface_lines: Vec<String>,
+}
+
+impl NcastApp {
+    fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, ncast_security::SecurityError> {
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        let home = app_home();
+        let identity = Identity::load_or_create(&home.join("identity.key"))?;
+        let store = TrustStore::open(home.join("peers.json"))?;
+        let logo = load_logo(cc);
+        Ok(Self {
+            home,
+            identity,
+            store,
+            logo,
+            tab: Tab::Cast,
+            cast: CastUi {
+                cfg: CastConfig::default(),
+                address: String::new(),
+                token: String::new(),
+                expect: String::new(),
+                session: None,
+                worker: None,
+                status: "Ready. Paste a pairing token and press Cast.".into(),
+                busy: false,
+            },
+            receive: ReceiveUi::default(),
+            interface_lines: discover_interfaces(),
+        })
+    }
+
+    fn load_identity(&self) -> Result<Identity, String> {
+        Identity::load_or_create(&self.home.join("identity.key"))
+            .map_err(|e| format!("identity: {e}"))
+    }
+
+    fn start_cast(&mut self) {
+        if self.cast.busy || self.cast.session.is_some() {
+            return;
+        }
+        let token = match self.cast.token.trim() {
+            "" => None,
+            text => match PairingToken::parse(text) {
+                Ok(token) => Some(token),
+                Err(error) => {
+                    self.cast.status = format!("Invalid pairing token: {error}");
+                    return;
+                }
+            },
+        };
+        let (address, expected, secret) = if let Some(token) = &token {
+            let address = if self.cast.address.trim().is_empty() {
+                if token.host.contains(':') {
+                    format!("[{}]:{}", token.host, token.port)
+                } else {
+                    format!("{}:{}", token.host, token.port)
+                }
+            } else {
+                self.cast.address.trim().to_owned()
+            };
+            let expected = if self.cast.expect.trim().is_empty() {
+                token.fingerprint
+            } else {
+                match decode_fingerprint(self.cast.expect.trim()) {
+                    Ok(fp) => fp,
+                    Err(error) => {
+                        self.cast.status = format!("Invalid fingerprint: {error}");
+                        return;
+                    }
+                }
+            };
+            (address, expected, Some(token.secret))
+        } else {
+            let address = self.cast.address.trim().to_owned();
+            let expect = self.cast.expect.trim().to_owned();
+            if address.is_empty() || expect.is_empty() {
+                self.cast.status =
+                    "Enter a pairing token, or a manual address plus the receiver fingerprint."
+                        .into();
+                return;
+            }
+            match decode_fingerprint(&expect) {
+                Ok(fp) => (address, fp, None),
+                Err(error) => {
+                    self.cast.status = format!("Invalid fingerprint: {error}");
+                    return;
+                }
+            }
+        };
+        let addr = match resolve_endpoint(&address) {
+            Ok(addr) => addr,
+            Err(error) => {
+                self.cast.status = error;
+                return;
+            }
+        };
+        let identity = match self.load_identity() {
+            Ok(identity) => identity,
+            Err(error) => {
+                self.cast.status = error;
+                return;
+            }
+        };
+
+        let codec = if self.cast.cfg.codec == 0 {
+            VideoCodec::Vp8
+        } else {
+            VideoCodec::H264
+        };
+        let source = if self.cast.cfg.source == 0 {
+            VideoSourceKind::TestPattern
+        } else {
+            VideoSourceKind::Screen
+        };
+        let mut media = MediaConfig::sender(codec, source);
+        media.width = self.cast.cfg.width.max(320);
+        media.height = self.cast.cfg.height.max(240);
+        media.fps = self.cast.cfg.fps.max(1);
+        media.bitrate_kbps = self.cast.cfg.bitrate.max(100);
+        media.audio_source = match self.cast.cfg.audio {
+            0 => AudioSourceKind::None,
+            2 => AudioSourceKind::Microphone,
+            _ => AudioSourceKind::Test,
+        };
+        media.display = DisplayMode::Headless;
+
+        let mut params = SenderParams::new(identity, self.home.join("peers.json"), media);
+        params.display_name = device_name();
+        let (tx, rx) = mpsc::channel();
+        self.cast.worker = Some(rx);
+        self.cast.busy = true;
+        self.cast.status = format!("Authenticating with {addr}…");
+        std::thread::spawn(move || {
+            let result = Session::connect(addr, params, expected, secret)
+                .map(Arc::new)
+                .map_err(|e| e.to_string());
+            let _ = tx.send(result);
+        });
+    }
+
+    fn stop_cast(&mut self) {
+        if let Some(session) = self.cast.session.take() {
+            session.stop();
+        }
+        self.cast.worker = None;
+        self.cast.busy = false;
+        self.cast.status = "Stopped.".into();
+    }
+
+    fn start_receive(&mut self) {
+        if self.receive.listening || self.receive.session.is_some() {
+            return;
+        }
+        let port: u16 = match self.receive.port.trim().parse() {
+            Ok(port) if port != 0 => port,
+            _ => {
+                self.receive.status = "Enter a valid listen port.".into();
+                return;
+            }
+        };
+        let identity = match self.load_identity() {
+            Ok(identity) => identity,
+            Err(error) => {
+                self.receive.status = error;
+                return;
+            }
+        };
+        let codec = if self.cast.cfg.codec == 0 {
+            VideoCodec::Vp8
+        } else {
+            VideoCodec::H264
+        };
+        let mut media = MediaConfig::receiver(DisplayMode::AppSink);
+        media.codec = codec;
+        media.frame_slot = Some(self.receive.frame_slot.clone());
+        let (consent, handle) = Consent::manual();
+        let receiver = match Receiver::bind(
+            SocketAddr::from(([0, 0, 0, 0], port)),
+            ReceiverParams::new(identity, self.home.join("peers.json"), media),
+            consent,
+        ) {
+            Ok(receiver) => receiver,
+            Err(error) => {
+                self.receive.status = format!("Listen failed: {error}");
+                return;
+            }
+        };
+        let bound = match receiver.local_addr() {
+            Ok(bound) => bound,
+            Err(error) => {
+                self.receive.status = format!("Listen failed: {error}");
+                return;
+            }
+        };
+        let token_host = first_non_loopback_ip().unwrap_or_else(|| "127.0.0.1".into());
+        let token = match receiver.begin_pairing(&token_host) {
+            Ok(token) => token,
+            Err(error) => {
+                self.receive.status = format!("Pairing failed: {error}");
+                return;
+            }
+        };
+        self.receive.token = Some(token.encode());
+        self.receive.fingerprint = hex::encode(self.identity.fingerprint());
+        self.receive.handle = Some(handle);
+        self.receive.pending = None;
+        let stop = Arc::new(AtomicBool::new(false));
+        self.receive.stop = Some(stop.clone());
+        let (tx, rx) = mpsc::channel();
+        self.receive.worker = Some(rx);
+        self.receive.listening = true;
+        self.receive.status = format!("Listening on {bound}; waiting for an authenticated peer.");
+        std::thread::spawn(move || {
+            let result = receiver
+                .accept_with_stop(&stop)
+                .map(|session| session.map(Arc::new))
+                .map_err(|e| e.to_string());
+            let _ = tx.send(result);
+        });
+    }
+
+    fn stop_receive(&mut self) {
+        if let Some(stop) = &self.receive.stop {
+            stop.store(true, Ordering::SeqCst);
+        }
+        if let Some(session) = self.receive.session.take() {
+            session.stop();
+        }
+        if let Some(handle) = &self.receive.handle {
+            let _ = handle.decide(false);
+        }
+        self.receive.worker = None;
+        self.receive.handle = None;
+        self.receive.pending = None;
+        self.receive.listening = false;
+        self.receive.token = None;
+        self.receive.status = "Stopped.".into();
+    }
+
+    fn poll_workers(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.cast.worker {
+            match rx.try_recv() {
+                Ok(Ok(session)) => {
+                    self.cast.status = "Authenticated. Media starting…".into();
+                    self.cast.session = Some(session);
+                    self.cast.worker = None;
+                    self.cast.busy = false;
+                }
+                Ok(Err(error)) => {
+                    self.cast.status = format!("Cast failed: {error}");
+                    self.cast.worker = None;
+                    self.cast.busy = false;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.cast.status = "Cast worker stopped unexpectedly.".into();
+                    self.cast.worker = None;
+                    self.cast.busy = false;
+                }
+            }
+        }
+        if let Some(handle) = &self.receive.handle {
+            if let Some(peer) = handle.pending() {
+                self.receive.pending = Some(peer);
+            }
+        }
+        if let Some(rx) = &self.receive.worker {
+            match rx.try_recv() {
+                Ok(Ok(Some(session))) => {
+                    self.receive.status = "Peer accepted. Receiving media…".into();
+                    self.receive.session = Some(session);
+                    self.receive.worker = None;
+                    self.receive.listening = false;
+                    self.receive.pending = None;
+                    self.receive.token = None;
+                }
+                Ok(Ok(None)) => {
+                    self.receive.worker = None;
+                    self.receive.listening = false;
+                }
+                Ok(Err(error)) => {
+                    self.receive.status = format!("Receive failed: {error}");
+                    self.receive.worker = None;
+                    self.receive.listening = false;
+                    self.receive.pending = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.receive.worker = None;
+                    self.receive.listening = false;
+                }
+            }
+        }
+        if let Some(frame) = self
+            .receive
+            .frame_slot
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+        {
+            let expected = (frame.width as usize) * (frame.height as usize) * 4;
+            if frame.rgba.len() == expected && frame.width > 0 && frame.height > 0 {
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [frame.width as usize, frame.height as usize],
+                    &frame.rgba,
+                );
+                if let Some(texture) = &mut self.receive.texture {
+                    texture.set(image, egui::TextureOptions::LINEAR);
+                } else {
+                    self.receive.texture = Some(ctx.load_texture(
+                        "ncast-remote-video",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    ));
+                }
+            }
+        }
+        if self.cast.session.is_some() || self.receive.session.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(33));
+        }
+    }
+
+    fn revoke(&mut self, key: &str) {
+        match self.store.revoke(key) {
+            Ok(true) => {}
+            Ok(false) => {}
+            Err(error) => eprintln!("ncast-app: revoke failed: {error}"),
+        }
+    }
+}
+
+fn device_name() -> String {
+    std::env::var("NCAST_DEVICE_NAME")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("HOSTNAME")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
+        .unwrap_or_else(|| "ncast-desktop".into())
 }
 
 fn load_logo(cc: &eframe::CreationContext<'_>) -> egui::TextureHandle {
@@ -252,6 +546,8 @@ fn load_logo(cc: &eframe::CreationContext<'_>) -> egui::TextureHandle {
 
 impl eframe::App for NcastApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_workers(ctx);
+
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.add(egui::Image::new(&self.logo).max_height(44.0));
@@ -278,7 +574,7 @@ impl eframe::App for NcastApp {
             ui.add_space(2.0);
             ui.horizontal(|ui| {
                 ui.label("Status:");
-                ui.monospace(&self.status);
+                ui.monospace(&self.cast.status);
             });
             ui.add_space(2.0);
         });
@@ -295,7 +591,7 @@ impl eframe::App for NcastApp {
 impl NcastApp {
     fn cast_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Cast");
-        ui.label("Configure and start a Ncast session. Media transport and capture backends are platform-specific; this build exposes configuration and session intent, and never starts capture silently.");
+        ui.label("Starts a real authenticated WebRTC session. Screen capture requires explicit local OS permission.");
         ui.separator();
 
         egui::Grid::new("cast-grid")
@@ -304,88 +600,140 @@ impl NcastApp {
             .show(ui, |ui| {
                 ui.label("Source");
                 egui::ComboBox::from_id_salt("source")
-                    .selected_text("Test pattern / none (capture not yet wired)")
+                    .selected_text(if self.cast.cfg.source == 0 {
+                        "Test pattern (diagnostics)"
+                    } else {
+                        "Screen capture"
+                    })
                     .show_ui(ui, |ui| {
                         ui.selectable_value(
-                            &mut 0usize,
-                            0usize,
-                            "Test pattern / none (capture not yet wired)",
+                            &mut self.cast.cfg.source,
+                            0,
+                            "Test pattern (diagnostics)",
                         );
+                        ui.selectable_value(&mut self.cast.cfg.source, 1, "Screen capture");
                     });
                 ui.end_row();
 
                 ui.label("Resolution");
                 ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut self.cast.width).range(320..=3840));
+                    ui.add(egui::DragValue::new(&mut self.cast.cfg.width).range(320..=3840));
                     ui.label("×");
-                    ui.add(egui::DragValue::new(&mut self.cast.height).range(240..=2160));
+                    ui.add(egui::DragValue::new(&mut self.cast.cfg.height).range(240..=2160));
                 });
                 ui.end_row();
 
                 ui.label("Frame rate");
-                ui.add(egui::Slider::new(&mut self.cast.fps, 1..=60).suffix(" fps"));
+                ui.add(egui::Slider::new(&mut self.cast.cfg.fps, 1..=60).suffix(" fps"));
+                ui.end_row();
+
+                ui.label("Bitrate");
+                ui.add(egui::Slider::new(&mut self.cast.cfg.bitrate, 200..=20000).suffix(" kbps"));
                 ui.end_row();
 
                 ui.label("Video codec");
                 egui::ComboBox::from_id_salt("codec")
-                    .selected_text(if self.cast.codec == 0 { "VP8" } else { "H.264" })
+                    .selected_text(if self.cast.cfg.codec == 0 {
+                        "VP8"
+                    } else {
+                        "H.264"
+                    })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.cast.codec, 0, "VP8");
-                        ui.selectable_value(&mut self.cast.codec, 1, "H.264");
+                        ui.selectable_value(&mut self.cast.cfg.codec, 0, "VP8");
+                        ui.selectable_value(&mut self.cast.cfg.codec, 1, "H.264");
                     });
                 ui.end_row();
 
-                ui.label("Include audio");
-                ui.checkbox(&mut self.cast.audio, "Transmit audio when available");
+                ui.label("Audio");
+                egui::ComboBox::from_id_salt("audio")
+                    .selected_text(match self.cast.cfg.audio {
+                        0 => "No audio",
+                        2 => "Microphone / system audio",
+                        _ => "Test tone (diagnostics)",
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.cast.cfg.audio, 0, "No audio");
+                        ui.selectable_value(&mut self.cast.cfg.audio, 1, "Test tone (diagnostics)");
+                        ui.selectable_value(
+                            &mut self.cast.cfg.audio,
+                            2,
+                            "Microphone / system audio",
+                        );
+                    });
                 ui.end_row();
             });
 
         ui.separator();
+        ui.label("Pairing token from receiver:");
+        ui.add(
+            egui::TextEdit::singleline(&mut self.cast.token)
+                .hint_text("ncast://pair?...")
+                .desired_width(f32::INFINITY),
+        );
+        ui.label("Manual endpoint (optional if the token contains one):");
+        ui.add(
+            egui::TextEdit::singleline(&mut self.cast.address)
+                .hint_text("192.168.1.20:47878, [fd00::20]:47878 or hostname:47878")
+                .desired_width(f32::INFINITY),
+        );
+        ui.label("Receiver fingerprint for trusted reconnect (optional):");
+        ui.add(
+            egui::TextEdit::singleline(&mut self.cast.expect)
+                .hint_text("64 hex characters")
+                .desired_width(f32::INFINITY),
+        );
+
+        ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Prepare session").clicked() {
-                self.push_status(format!(
-                    "Session intent: {}x{}@{} {}{}. Media transport/capture backend is not wired in this build.",
-                    self.cast.width,
-                    self.cast.height,
-                    self.cast.fps,
-                    if self.cast.codec == 0 { "VP8" } else { "H.264" },
-                    if self.cast.audio { " + audio" } else { "" }
-                ));
+            let can_start = !self.cast.busy && self.cast.session.is_none();
+            if ui
+                .add_enabled(can_start, egui::Button::new("Cast"))
+                .clicked()
+            {
+                self.start_cast();
             }
-            if ui.button("Clear status").clicked() {
-                self.push_status("Ready.");
+            if ui.button("Stop").clicked() {
+                self.stop_cast();
             }
         });
-        ui.add_space(6.0);
-        ui.label("Note: screen/microphone capture requires an explicit OS permission flow. No capture starts from this screen.");
+
+        if let Some(session) = &self.cast.session {
+            let stats = session.stats();
+            ui.separator();
+            cast_stats(ui, &stats);
+        }
+        if !self.interface_lines.is_empty() {
+            ui.collapsing("Local interfaces", |ui| {
+                for line in &self.interface_lines {
+                    ui.monospace(line);
+                }
+            });
+        }
     }
 
     fn receive_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Receive");
-        ui.label("Make this device discoverable and generate a single-use pairing token.");
+        ui.label("Runs a real listener. A peer must authenticate and you must accept before media is negotiated.");
         ui.separator();
 
-        egui::Grid::new("recv-grid")
-            .num_columns(2)
-            .spacing([12.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Listen port");
-                ui.text_edit_singleline(&mut self.receive_port);
-                ui.end_row();
-            });
-
         ui.horizontal(|ui| {
-            if ui.button("Begin pairing").clicked() {
-                self.begin_pairing();
+            ui.label("Listen port");
+            ui.add(egui::TextEdit::singleline(&mut self.receive.port).desired_width(90.0));
+            if ui
+                .add_enabled(
+                    !self.receive.listening && self.receive.session.is_none(),
+                    egui::Button::new("Start listening"),
+                )
+                .clicked()
+            {
+                self.start_receive();
             }
-            if ui.button("Discard token").clicked() {
-                self.pairing_secret = None;
-                self.pairing_token = None;
-                self.push_status("Pairing token discarded.");
+            if ui.button("Stop").clicked() {
+                self.stop_receive();
             }
         });
 
-        if let Some(token) = &self.pairing_token {
+        if let Some(token) = &self.receive.token {
             ui.separator();
             ui.label("Single-use pairing token (share out-of-band):");
             ui.add(
@@ -393,54 +741,75 @@ impl NcastApp {
                     .wrap()
                     .selectable(true),
             );
-            ui.small("This token binds the receiver identity fingerprint and a 256-bit secret. It must never be published in a public place.");
+        }
+        if let Some(peer) = &self.receive.pending {
+            ui.separator();
+            ui.colored_label(
+                egui::Color32::YELLOW,
+                format!(
+                    "Consent request: {} ({}) from {}",
+                    peer.name, peer.fingerprint, peer.address
+                ),
+            );
+            ui.horizontal(|ui| {
+                if ui.button("Accept").clicked() {
+                    if let Some(handle) = &self.receive.handle {
+                        handle.decide(true);
+                    }
+                }
+                if ui.button("Deny").clicked() {
+                    if let Some(handle) = &self.receive.handle {
+                        handle.decide(false);
+                    }
+                }
+            });
         }
 
-        ui.separator();
-        ui.label("Local interface addresses (for manual connection):");
-        if self.interfaces.is_empty() {
-            ui.label("Interface enumeration is not available on this platform.");
-        } else {
-            for line in &self.interfaces {
-                ui.monospace(line);
+        if let Some(session) = &self.receive.session {
+            let stats = session.stats();
+            ui.separator();
+            receive_stats(ui, &stats);
+            if let Some(texture) = &self.receive.texture {
+                let size = texture.size_vec2();
+                let available = ui.available_size();
+                let scale = (available.x / size.x)
+                    .min((available.y - 20.0) / size.y)
+                    .clamp(0.05, 1.0);
+                ui.add(egui::Image::new((texture.id(), size * scale)));
+            } else {
+                ui.label("Waiting for the first decoded video frame…");
             }
+        } else if self.receive.listening {
+            ui.separator();
+            ui.label("Waiting for a peer…");
         }
     }
 
     fn devices_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Trusted devices");
-        ui.label(
-            "Pair a sender using its out-of-band token, and revoke devices you no longer trust.",
-        );
+        ui.label("Authenticated peers are recorded only after successful Ed25519 pairing. Revoking a peer requires pairing again.");
         ui.separator();
-
-        ui.label("Pairing token from sender:");
-        ui.text_edit_singleline(&mut self.manual_token);
-        ui.horizontal(|ui| {
-            ui.label("Display name:");
-            ui.text_edit_singleline(&mut self.peer_name);
-        });
-        if ui.button("Add trusted device").clicked() {
-            self.pair_with_token();
-        }
-
-        ui.separator();
-        let peers: Vec<(String, String)> = self
+        let peers: Vec<(String, String, String)> = self
             .store
             .keys()
-            .filter_map(|k| self.store.get(k).map(|p| (k.clone(), p.name.clone())))
+            .filter_map(|key| {
+                self.store
+                    .get(key)
+                    .map(|peer| (key.clone(), peer.name.clone(), peer.fingerprint.clone()))
+            })
             .collect();
         if peers.is_empty() {
             ui.label("No trusted devices.");
         } else {
             let mut revoke_key: Option<String> = None;
             egui::ScrollArea::vertical().show(ui, |ui| {
-                for (key, name) in peers {
+                for (key, name, fingerprint) in peers {
                     ui.group(|ui| {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.strong(&name);
-                                ui.small(format!("fingerprint {key}"));
+                                ui.small(format!("fingerprint {fingerprint}"));
+                                ui.monospace(format!("key {key}"));
                             });
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -458,6 +827,9 @@ impl NcastApp {
                 self.revoke(&key);
             }
         }
+        ui.separator();
+        ui.label("This device identity");
+        ui.monospace(hex::encode(self.identity.fingerprint()));
     }
 
     fn about_tab(&mut self, ui: &mut egui::Ui) {
@@ -466,7 +838,6 @@ impl NcastApp {
         ui.label(format!("Ncast v{APP_VERSION}"));
         ui.label("Independent, local-first casting across ordinary IP networks. No required proprietary casting ecosystem and no mandatory cloud.");
         ui.separator();
-
         egui::Grid::new("about-grid")
             .num_columns(2)
             .spacing([12.0, 8.0])
@@ -478,7 +849,7 @@ impl NcastApp {
                 ui.monospace(self.home.display().to_string());
                 ui.end_row();
                 ui.label("Protocol");
-                ui.label("ncast.control.v1 (deterministic CBOR, WebRTC transport)");
+                ui.label("ncast.control.v1 signaling + DTLS-SRTP media");
                 ui.end_row();
                 ui.label("Repository");
                 ui.hyperlink("https://github.com/illdynamics/ncast");
@@ -487,17 +858,109 @@ impl NcastApp {
     }
 }
 
+fn cast_stats(ui: &mut egui::Ui, stats: &SessionStats) {
+    ui.label(format!(
+        "Peer {} ({}), authenticated={} transcript={} state={}",
+        stats.peer_name,
+        stats.peer_fingerprint,
+        stats.authenticated,
+        stats.transcript_verified,
+        stats.state
+    ));
+    ui.label(format!(
+        "Codec {} · connection {} · ICE {} · pipeline {}",
+        stats.media.codec,
+        stats.media.connection_state,
+        stats.media.ice_connection_state,
+        stats.media.pipeline_state
+    ));
+    if let Some(error) = &stats.error {
+        ui.colored_label(egui::Color32::LIGHT_RED, error);
+    }
+}
+
+fn receive_stats(ui: &mut egui::Ui, stats: &SessionStats) {
+    ui.label(format!(
+        "Peer {} ({}), authenticated={} transcript={} media_ready={}",
+        stats.peer_name,
+        stats.peer_fingerprint,
+        stats.authenticated,
+        stats.transcript_verified,
+        stats.media_ready
+    ));
+    ui.label(format!(
+        "Decoded video {} buffers / {} changed · audio {} buffers ({:.1} KiB) · {}x{} {}",
+        stats.media.video_buffers,
+        stats.media.changed_frames,
+        stats.media.audio_buffers,
+        stats.media.audio_bytes as f64 / 1024.0,
+        stats.media.width,
+        stats.media.height,
+        stats.media.codec
+    ));
+    ui.label(format!(
+        "Connection {} · ICE {} · pipeline {}",
+        stats.media.connection_state, stats.media.ice_connection_state, stats.media.pipeline_state
+    ));
+    if let Some(error) = &stats.error {
+        ui.colored_label(egui::Color32::LIGHT_RED, error);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn prepare_bundled_runtime() {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let plugins = dir.join("lib").join("gstreamer-1.0");
+            if plugins.is_dir() {
+                std::env::set_var("GST_PLUGIN_PATH", &plugins);
+            }
+            let scanner = dir.join("gst-plugin-scanner.exe");
+            if scanner.is_file() {
+                std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+            }
+            let mut paths = vec![dir.to_path_buf()];
+            if let Some(old) = std::env::var_os("PATH") {
+                paths.extend(std::env::split_paths(&old));
+            }
+            if let Ok(joined) = std::env::join_paths(paths) {
+                std::env::set_var("PATH", joined);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn prepare_bundled_runtime() {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(contents) = exe.parent().and_then(|p| p.parent()) {
+            let plugins = contents.join("Resources").join("gstreamer-1.0");
+            if plugins.is_dir() {
+                std::env::set_var("GST_PLUGIN_PATH", &plugins);
+            }
+            let scanner = contents.join("Resources").join("gst-plugin-scanner");
+            if scanner.is_file() {
+                std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+            }
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn prepare_bundled_runtime() {}
+
 fn main() -> eframe::Result<()> {
+    prepare_bundled_runtime();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([980.0, 700.0])
-            .with_min_inner_size([640.0, 480.0])
+            .with_inner_size([1040.0, 760.0])
+            .with_min_inner_size([720.0, 520.0])
             .with_title("Ncast"),
         ..Default::default()
     };
     eframe::run_native(
         "Ncast",
         options,
-        Box::new(|cc| Ok(Box::new(NcastApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(NcastApp::new(cc)?))),
     )
 }

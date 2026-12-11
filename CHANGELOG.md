@@ -2,6 +2,73 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## v0.2.1 (2026-12-11) — first-cast beta
+
+### Real native media
+- Fix the native receive-decode blocker: `webrtcbin` source pads are now linked
+  to `decodebin` synchronously in the pad-added callback instead of through a
+  racing main-context invoke. This removes the `nicesrc ... not-linked` failure.
+- Rebuild the media crate as genuine send-only and receive-only pipelines with
+  VP8 or H.264 video and Opus audio.
+- Add real decode statistics: decoded buffer counts, pixel-change detection,
+  audio buffer/byte counts, resolution, PTS, ICE/DTLS states and pipeline state.
+- Gate the sender's offer on media readiness so audio caps cannot race the
+  offer and produce an audio-less session.
+- Add real video sinks (`autovideosink`) and audio playback (`autoaudiosink`)
+  for production, plus an AppSink path that delivers decoded RGBA frames to the
+  GUI and a headless counter path for CI.
+- Support test-pattern and real screen sources; Linux uses PipeWire with X11
+  fallback, Windows uses Graphics Capture, macOS uses `avfvideosrc` screen
+  capture. Real capture remains owner-hardware tested.
+
+### Authenticated networking
+- Add `ncast-session`: mutual Ed25519 handshake with fresh nonces, single-use
+  HMAC pairing proof, explicit receiver consent, trusted-identity persistence
+  and signed SDP/DTLS transcript binding.
+- Add bounded length-prefixed signaling framing with strict size limits and
+  per-frame JSON validation.
+- Add `ncast-send` and authenticated `ncast-recv --listen` modes with pairing
+  tokens, manual IPv4/IPv6/hostname endpoints, `--expect` fingerprint pinning,
+  consent prompts and measured JSON results.
+- Reject wrong pairing secrets, untrusted identities, wrong receiver
+  fingerprints, malformed tokens and consent denial before media negotiation.
+- Persist trusted peer identities through the atomic trust store keyed by full
+  fingerprints.
+
+### Applications
+- Wire the GUI Cast, Receive, Stop and consent controls to the real session
+  engine. The receiver renders live decoded remote video and plays audio.
+- Show real negotiated codec, connection/ICE/pipeline state and decoded media
+  statistics; remove the previous "session intent" placeholders.
+- Add `ncast-send` to the Fedora and Nuxel packages and require the real
+  GStreamer WebRTC/VP8/Opus/PipeWire runtime packages.
+- Bundle the GStreamer runtime for the Windows installer and macOS app bundle
+  (CI-build path; physical validation remains owner testing).
+
+### Qualification
+- Add mandatory independent-process native interop tests for VP8+Opus,
+  H.264+Opus, video-only, wrong pairing secret, untrusted identity, wrong
+  fingerprint and consent denial.
+- Add an AppSink test proving decoded RGBA frames reach the GUI path.
+- Add native runtime plugins to the Rust CI job and invoke the interop harness
+  after workspace tests.
+- Fix stale RPM artifact selection and disable debug subpackages.
+
+### Known gaps at this version
+- The Android APK still exposes identity/pairing preview only; MediaProjection
+  and WebRTC media are not implemented.
+- The browser receiver, adaptive bitrate and automatic reconnection are not
+  complete.
+- TCP signaling is authenticated and replay-protected but not yet TLS-wrapped.
+- Physical screen/microphone capture, Windows/macOS runtime bundles, Nuxel and
+  multi-device routed/ZeroTier tests remain owner hardware tests.
+
+### Earlier candidate work
+- Correct Rust formatting failures reported by feature-branch CI.
+- Synchronize VERSION, Rust workspace/lockfile, RPM, NSIS, macOS and Android
+  metadata (versionCode 3).
+- Harden identity persistence, IPC bounds, trust consistency and signing.
+
 ## v0.1.0 (2026-12-10)
 
 First cross-platform release milestone.

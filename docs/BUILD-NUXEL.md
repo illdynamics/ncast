@@ -1,23 +1,42 @@
-# Building Ncast for Nuxel
+# Build — Nuxel ARM64
 
-Nuxel is a native mobile Linux distribution (postmarketOS-derived), not Android. The Nuxel package is a dedicated ARM64 RPM built from the same shared Rust core and binaries as the Fedora aarch64 package, using Nuxel's GTK/app launcher conventions (desktop entry, AppStream metadata, hicolor icons). It contains no Android userspace components.
-
-## Prerequisites
-
-An aarch64 Linux environment with the same dependencies as `docs/BUILD-LINUX.md`, or the GitHub Actions ARM64 runner.
+Nuxel is native mobile Linux. The Ncast Nuxel package must not contain Android
+userspace components, Google Play Services or a Linux 6.x-only requirement.
 
 ## Build
 
+Build on an ARM64 Linux host/container with the same dependencies as Fedora:
+
 ```sh
-./packaging/nuxel/build-nuxel-rpm.sh
+dnf install git rust cargo gcc-c++ make rpm-build \
+  gstreamer1-devel gstreamer1-plugins-base-devel \
+  gstreamer1-plugins-bad-free-devel pkgconf-pkg-config \
+  gstreamer1-plugins-good gstreamer1-plugins-bad-free \
+  gstreamer1-plugin-openh264 libnice-gstreamer1 pipewire-gstreamer
+
+packaging/nuxel/build-nuxel-rpm.sh
 ```
 
-The artifact is `dist/ncast-0.1.0-nuxel-aarch64.rpm`.
+The output is `dist/ncast-0.2.1-nuxel-aarch64.rpm`.
 
-## Nuxel device constraints
+## Runtime prerequisites on the device
 
-- **Galaxy S10+ (beyond2lte):** Exynos 9820, Mali-G76 MP12 (libmali), downstream Linux 4.14.253. No mandatory Linux 6.x dependency.
-- **Moto G7 Power (ocean):** Snapdragon 632, Adreno 506 (freedreno), mainline Linux 6.x path.
-- Hardware encode/decode and DMA-BUF zero-copy are gated behind a verified pipeline and are not claimed merely because the kernel exposes DMA-BUF. A software fallback is required.
+The device image must provide:
 
-Physical device qualification is recorded separately in `docs/INTEROPERABILITY-MATRIX.md`.
+- GStreamer 1.22+ with `webrtcbin`, VP8/Opus and libnice.
+- PipeWire or the available Wayland screen-capture path.
+- Audio playback (PulseAudio/PipeWire).
+- A display server compatible with the GUI toolkit.
+
+Verify:
+
+```sh
+gst-inspect-1.0 webrtcbin
+gst-inspect-1.0 vp8enc
+gst-inspect-1.0 nicesrc
+ncast-recv --selftest --codec vp8
+```
+
+Real S10+ capture, touch layout, lock/unlock and hardware encoder support remain
+owner-hardware tests. The build environment cannot verify Nuxel's package
+repository or portal implementation.

@@ -14,7 +14,7 @@ use std::os::unix::fs::OpenOptionsExt;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const TRANSCRIPT_DOMAIN: &str = "ncast/transcript/v1";
 pub const PAIRING_DOMAIN: &str = "ncast/v1/pair";
@@ -139,6 +139,20 @@ pub struct TrustedPeer {
     pub revoked: bool,
 }
 
+impl TrustedPeer {
+    // Record consistency is necessary but does not prove remote key possession.
+    fn has_matching_identity(&self) -> bool {
+        let mut public = [0u8; IDENTITY_KEY_LEN];
+        let mut fingerprint = [0u8; 32];
+        if hex::decode_to_slice(&self.identity_pub, &mut public).is_err()
+            || hex::decode_to_slice(&self.fingerprint, &mut fingerprint).is_err()
+        {
+            return false;
+        }
+        VerifyingKey::from_bytes(&public).is_ok() && public_key_fingerprint(&public) == fingerprint
+    }
+}
+
 /// Atomic, permission-checked JSON trust store.
 pub struct TrustStore {
     path: PathBuf,
@@ -172,12 +186,30 @@ impl TrustStore {
     }
 
     pub fn upsert(&mut self, key: &str, peer: TrustedPeer) -> Result<(), SecurityError> {
-        self.peers.insert(key.to_owned(), peer);
-        self.save()
+        if !peer.has_matching_identity() {
+            return Err(SecurityError::Store(
+                "public key/fingerprint mismatch".into(),
+            ));
+        }
+        let previous = self.peers.insert(key.to_owned(), peer);
+        if let Err(error) = self.save() {
+            match previous {
+                Some(previous) => {
+                    self.peers.insert(key.to_owned(), previous);
+                }
+                None => {
+                    self.peers.remove(key);
+                }
+            }
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn get(&self, key: &str) -> Option<&TrustedPeer> {
-        self.peers.get(key).filter(|p| !p.revoked)
+        self.peers
+            .get(key)
+            .filter(|p| !p.revoked && p.has_matching_identity())
     }
 
     pub fn revoke(&mut self, key: &str) -> Result<bool, SecurityError> {
@@ -193,6 +225,51 @@ impl TrustStore {
 
     pub fn keys(&self) -> impl Iterator<Item = &String> {
         self.peers.keys()
+    }
+
+    /// Look up a non-revoked, internally consistent trust record by full
+    /// Ed25519 public key.
+    pub fn get_by_public_key(&self, public_key: &[u8; IDENTITY_KEY_LEN]) -> Option<&TrustedPeer> {
+        let fingerprint = fingerprint_hex(public_key);
+        let identity = hex::encode(public_key);
+        self.peers.values().find(|peer| {
+            !peer.revoked
+                && peer.fingerprint == fingerprint
+                && peer.identity_pub == identity
+                && peer.has_matching_identity()
+        })
+    }
+
+    pub fn is_trusted(&self, public_key: &[u8; IDENTITY_KEY_LEN]) -> bool {
+        self.get_by_public_key(public_key).is_some()
+    }
+
+    /// Look up a non-revoked, internally consistent record by fingerprint hex.
+    pub fn get_by_fingerprint(&self, fingerprint: &str) -> Option<&TrustedPeer> {
+        self.peers.values().find(|peer| {
+            !peer.revoked && peer.fingerprint == fingerprint && peer.has_matching_identity()
+        })
+    }
+
+    /// Insert a trust record whose key is the full fingerprint. This is the
+    /// canonical form used by authenticated network sessions.
+    pub fn trust_identity(
+        &mut self,
+        name: &str,
+        public_key: &[u8; IDENTITY_KEY_LEN],
+    ) -> Result<(), SecurityError> {
+        let key = fingerprint_hex(public_key);
+        let peer = TrustedPeer {
+            name: name.to_owned(),
+            identity_pub: hex::encode(public_key),
+            fingerprint: key.clone(),
+            added_at_unix: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            revoked: false,
+        };
+        self.upsert(&key, peer)
     }
 }
 
@@ -300,6 +377,26 @@ fn pairing_message(
     msg
 }
 
+/// Compute the single-use pairing proof a sender presents to a receiver.
+/// The proof binds the receiver's fresh challenge nonce and both identities.
+pub fn compute_pairing_proof(
+    secret: &[u8; 32],
+    nonce_receiver: &[u8; 32],
+    identity_receiver: &[u8; 32],
+    identity_sender: &[u8; 32],
+) -> [u8; 32] {
+    let mut mac = HmacSha256::new_from_slice(secret).expect("valid HMAC key");
+    mac.update(&pairing_message(
+        nonce_receiver,
+        identity_receiver,
+        identity_sender,
+    ));
+    let bytes = mac.finalize().into_bytes();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&bytes);
+    out
+}
+
 #[cfg(test)]
 fn pairing_proof(
     secret: &[u8; 32],
@@ -307,13 +404,65 @@ fn pairing_proof(
     identity_receiver: &[u8; 32],
     identity_sender: &[u8; 32],
 ) -> Vec<u8> {
-    let mut mac = HmacSha256::new_from_slice(secret).expect("valid HMAC key");
-    mac.update(&pairing_message(
-        nonce_receiver,
-        identity_receiver,
-        identity_sender,
-    ));
-    mac.finalize().into_bytes().to_vec()
+    compute_pairing_proof(secret, nonce_receiver, identity_receiver, identity_sender).to_vec()
+}
+
+/// Verify a detached Ed25519 signature against an explicit public key.
+pub fn verify_signature(
+    public_key: &[u8; IDENTITY_KEY_LEN],
+    message: &[u8],
+    signature: &[u8; SIGNATURE_LEN],
+) -> Result<(), SecurityError> {
+    let verifying = VerifyingKey::from_bytes(public_key)
+        .map_err(|e| SecurityError::InvalidKey(e.to_string()))?;
+    let signature = Signature::from_bytes(signature);
+    verifying
+        .verify_strict(message, &signature)
+        .map_err(|_| SecurityError::BadSignature)
+}
+
+/// Lowercase hex SHA-256 fingerprint of an Ed25519 public key.
+pub fn fingerprint_hex(public_key: &[u8; IDENTITY_KEY_LEN]) -> String {
+    hex::encode(public_key_fingerprint(public_key))
+}
+
+/// Decode a 32-byte Ed25519 public key from hex.
+pub fn decode_public_key(value: &str) -> Result<[u8; IDENTITY_KEY_LEN], SecurityError> {
+    let bytes = hex::decode(value)?;
+    let mut out = [0u8; IDENTITY_KEY_LEN];
+    if bytes.len() != IDENTITY_KEY_LEN {
+        return Err(SecurityError::InvalidKey(
+            "public key must be 32 bytes".into(),
+        ));
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
+}
+
+/// Decode a hex-encoded fingerprint.
+pub fn decode_fingerprint(value: &str) -> Result<[u8; 32], SecurityError> {
+    let bytes = hex::decode(value)?;
+    let mut out = [0u8; 32];
+    if bytes.len() != 32 {
+        return Err(SecurityError::InvalidKey(
+            "fingerprint must be 32 bytes".into(),
+        ));
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
+}
+
+/// Decode a detached signature from hex.
+pub fn decode_signature(value: &str) -> Result<[u8; SIGNATURE_LEN], SecurityError> {
+    let bytes = hex::decode(value)?;
+    let mut out = [0u8; SIGNATURE_LEN];
+    if bytes.len() != SIGNATURE_LEN {
+        return Err(SecurityError::InvalidKey(
+            "signature must be 64 bytes".into(),
+        ));
+    }
+    out.copy_from_slice(&bytes);
+    Ok(out)
 }
 
 /// SHA-256 fingerprint of a raw Ed25519 public key.
@@ -322,13 +471,25 @@ pub fn public_key_fingerprint(pubkey: &[u8; 32]) -> [u8; 32] {
 }
 
 /// Out-of-band pairing token (`ncast://pair?...`) with a 256-bit secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PairingToken {
     pub version: u8,
     pub fingerprint: [u8; 32],
     pub secret: [u8; 32],
     pub host: String,
     pub port: u16,
+}
+
+impl std::fmt::Debug for PairingToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PairingToken")
+            .field("version", &self.version)
+            .field("fingerprint", &hex::encode(self.fingerprint))
+            .field("secret", &"[REDACTED]")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .finish()
+    }
 }
 
 impl PairingToken {
@@ -343,17 +504,25 @@ impl PairingToken {
     }
 
     pub fn encode(&self) -> String {
+        let host = if self.host.contains(':') && !self.host.starts_with('[') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
         format!(
             "ncast://pair?v={}&fp={}&s={}&h={}:{}",
             self.version,
             hex::encode(self.fingerprint),
             base32_nopad(&self.secret),
-            self.host,
+            host,
             self.port
         )
     }
 
     pub fn parse(s: &str) -> Result<Self, SecurityError> {
+        if s.len() > 2048 {
+            return Err(SecurityError::BadPairingToken);
+        }
         let rest = s
             .strip_prefix("ncast://pair?")
             .ok_or(SecurityError::BadPairingToken)?;
@@ -364,15 +533,15 @@ impl PairingToken {
         for part in rest.split('&') {
             let (k, v) = part.split_once('=').ok_or(SecurityError::BadPairingToken)?;
             match k {
-                "v" => {
+                "v" if version.is_none() => {
                     version = Some(
                         v.parse::<u8>()
                             .map_err(|_| SecurityError::BadPairingToken)?,
                     )
                 }
-                "fp" => fp = Some(decode_hex_32(v)?),
-                "s" => secret = Some(decode_base32_nopad(v)?),
-                "h" => hostport = Some(v.to_owned()),
+                "fp" if fp.is_none() => fp = Some(decode_hex_32(v)?),
+                "s" if secret.is_none() => secret = Some(decode_base32_nopad(v)?),
+                "h" if hostport.is_none() => hostport = Some(v.to_owned()),
                 _ => return Err(SecurityError::BadPairingToken),
             }
         }
@@ -386,6 +555,10 @@ impl PairingToken {
             return Err(SecurityError::BadPairingToken);
         }
         let (host, port) = parse_host_port(&hostport)?;
+        if port == 0 || host.is_empty() || host.chars().any(|c| c.is_control() || c.is_whitespace())
+        {
+            return Err(SecurityError::BadPairingToken);
+        }
         Ok(Self {
             version,
             fingerprint,
@@ -609,17 +782,52 @@ mod tests {
     }
 
     #[test]
+    fn pairing_token_validation_and_ipv6() {
+        let token = PairingToken::new([7u8; 32], [8u8; 32], "fd00::42".into(), 47878);
+        let encoded = token.encode();
+        assert_eq!(PairingToken::parse(&encoded).unwrap(), token);
+        assert!(PairingToken::parse(&format!("{encoded}&v=1")).is_err());
+        assert!(PairingToken::parse(&encoded.replace(":47878", ":0")).is_err());
+        assert!(PairingToken::parse(&"a".repeat(2049)).is_err());
+        let debug = format!("{token:?}");
+        assert!(debug.contains("[REDACTED]"));
+        assert!(!debug.contains(&base32_nopad(&token.secret)));
+        assert!(!debug.contains(&hex::encode(token.secret)));
+    }
+
+    #[test]
+    fn trust_store_rejects_fingerprint_as_public_key() {
+        let mut store = TrustStore {
+            path: PathBuf::new(),
+            peers: BTreeMap::new(),
+        };
+        let fingerprint = hex::encode(Identity::generate().fingerprint());
+        let peer = TrustedPeer {
+            name: "unverified".into(),
+            identity_pub: fingerprint.clone(),
+            fingerprint,
+            added_at_unix: 0,
+            revoked: false,
+        };
+        assert!(store.upsert("legacy", peer.clone()).is_err());
+        assert!(store.get("legacy").is_none());
+        store.peers.insert("legacy".into(), peer);
+        assert!(store.get("legacy").is_none());
+    }
+
+    #[test]
     fn trust_store_persists() {
         let dir = std::env::temp_dir().join(format!("ncast-sec-test-{}", std::process::id()));
         let path = dir.join("peers.json");
         let mut store = TrustStore::open(path.clone()).unwrap();
+        let identity = Identity::generate();
         store
             .upsert(
                 "abc",
                 TrustedPeer {
                     name: "x".into(),
-                    identity_pub: "00".repeat(32),
-                    fingerprint: "11".repeat(32),
+                    identity_pub: hex::encode(identity.public_key()),
+                    fingerprint: hex::encode(identity.fingerprint()),
                     added_at_unix: 0,
                     revoked: false,
                 },

@@ -12,6 +12,11 @@ path = "src/main.rs"
 
 [dependencies]
 ncast-core.workspace = true
+ncast-discovery.workspace = true
 ncast-media.workspace = true
+ncast-security.workspace = true
+ncast-session.workspace = true
 clap.workspace = true
+serde_json.workspace = true
+hex.workspace = true
 thiserror.workspace = true

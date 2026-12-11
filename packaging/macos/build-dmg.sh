@@ -25,6 +25,37 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 
 cp "target/$TRIPLE/release/ncast-app" "$CONTENTS/MacOS/ncast-app"
 
+# Bundle the real GStreamer runtime and plugins. No Homebrew dependency is
+# required on the owner machine.
+GST_PREFIX="$(brew --prefix gstreamer 2>/dev/null || true)"
+if [ -z "$GST_PREFIX" ] || [ ! -d "$GST_PREFIX/lib/gstreamer-1.0" ]; then
+  echo "GStreamer is not installed in the build environment" >&2
+  exit 1
+fi
+mkdir -p "$CONTENTS/Frameworks" "$CONTENTS/Resources/gstreamer-1.0"
+cp "$GST_PREFIX"/lib/gstreamer-1.0/*.dylib "$CONTENTS/Resources/gstreamer-1.0/" 2>/dev/null || true
+SCANNER=""
+for candidate in "$GST_PREFIX/libexec/gstreamer-1.0/gst-plugin-scanner" \
+                 "$GST_PREFIX/bin/gst-plugin-scanner"; do
+  if [ -x "$candidate" ]; then SCANNER="$candidate"; break; fi
+done
+if [ -n "$SCANNER" ]; then cp "$SCANNER" "$CONTENTS/Resources/gst-plugin-scanner"; fi
+
+if command -v dylibbundler >/dev/null 2>&1; then
+  dylibbundler -od -of -b -x "$CONTENTS/MacOS/ncast-app" \
+    -d "$CONTENTS/Frameworks" -p "@executable_path/../Frameworks" >/dev/null
+  if [ -d "$CONTENTS/Resources/gstreamer-1.0" ]; then
+    for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
+      [ -e "$plugin" ] || continue
+      dylibbundler -od -of -b -x "$plugin" \
+        -d "$CONTENTS/Frameworks" -p "@loader_path/../../Frameworks" >/dev/null || true
+    done
+  fi
+else
+  echo "dylibbundler is required to bundle GStreamer" >&2
+  exit 1
+fi
+
 # Fail closed if the produced executable is not the requested architecture.
 ACTUAL="$(file -b "$CONTENTS/MacOS/ncast-app")"
 case "$ARCH" in
@@ -43,8 +74,9 @@ if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
   codesign --force --options runtime --entitlements packaging/macos/entitlements.plist \
     --sign "$MACOS_SIGNING_IDENTITY" "$APP"
 else
-  codesign --force --deep --sign - "$APP" 2>/dev/null || true
+  codesign --force --deep --sign - "$APP"
 fi
+codesign --verify --deep --strict "$APP"
 
 OUT="$REPO_ROOT/dist"
 mkdir -p "$OUT"

@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         root.addView(fingerprintLabel)
 
         val fingerprint = TextView(this).apply {
-            text = safe { Native.deviceFingerprint() }
+            text = safe { Native.deviceFingerprint(filesDir.absolutePath) }
             textSize = 12f
             setTextIsSelectable(true)
             setPadding(0, 4, 0, 16)
@@ -74,17 +74,17 @@ class MainActivity : Activity() {
         root.addView(token)
 
         val generate = Button(this).apply {
-            text = "Generate pairing token"
+            text = "Preview pairing token (offline)"
             setOnClickListener {
                 val host = hostInput.text.toString().ifBlank { "127.0.0.1" }
                 val port = portInput.text.toString().toIntOrNull() ?: 47878
-                token.text = safe { Native.generatePairingToken(host, port) }
+                token.text = safe { Native.generatePairingToken(filesDir.absolutePath, host, port) }
             }
         }
         root.addView(generate)
 
         val manualLabel = TextView(this).apply {
-            text = "Pair with a sender token (ncast://pair?...):"
+            text = "Validate a receiver token format (ncast://pair?...):"
             setPadding(0, 24, 0, 0)
         }
         root.addView(manualLabel)
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         root.addView(pair)
 
         val note = TextView(this).apply {
-            text = "Screen capture and MediaProjection consent are not yet wired in this build. This screen never starts capture."
+            text = "Pairing is a local preview only. No listener or authentication is active. Screen capture and MediaProjection are not yet wired."
             textSize = 12f
             setPadding(0, 24, 0, 0)
         }

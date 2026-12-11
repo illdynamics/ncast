@@ -11,7 +11,7 @@ use ncast_security::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -31,12 +31,17 @@ enum DaemonError {
 }
 
 fn default_home() -> PathBuf {
-    if let Ok(run) = std::env::var("XDG_RUNTIME_DIR") {
-        PathBuf::from(run).join("ncast")
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".ncast")
+    if let Some(home) = std::env::var_os("NCAST_HOME").filter(|p| !p.is_empty()) {
+        return PathBuf::from(home);
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        if cfg!(target_os = "macos") {
+            PathBuf::from(home).join("Library/Application Support/Ncast")
+        } else {
+            PathBuf::from(home).join(".ncast")
+        }
     } else {
-        PathBuf::from("/tmp/ncast")
+        PathBuf::from("ncast-data")
     }
 }
 
@@ -112,12 +117,16 @@ fn handle_connection(mut stream: UnixStream, state: &mut State) -> Result<(), Da
     let mut line = String::new();
     loop {
         line.clear();
-        let n = reader.read_line(&mut line)?;
+        // Bound allocation before reading untrusted IPC input.
+        let n = reader
+            .by_ref()
+            .take((MAX_LINE + 1) as u64)
+            .read_line(&mut line)?;
         if n == 0 {
             break;
         }
-        if line.len() > MAX_LINE {
-            write_response(&mut stream, err_resp(0, "line too long"))?;
+        if line.len() > MAX_LINE || !line.ends_with('\n') {
+            write_response(&mut stream, err_resp(0, "line too long or unterminated"))?;
             break;
         }
         let req: Request = match serde_json::from_str(line.trim()) {
@@ -191,7 +200,13 @@ fn pair_begin(id: u64, params: BTreeMap<String, serde_json::Value>, state: &mut 
         .and_then(|v| v.as_str())
         .unwrap_or("127.0.0.1")
         .to_owned();
-    let port = params.get("port").and_then(|v| v.as_u64()).unwrap_or(47878) as u16;
+    let port = match params.get("port") {
+        None => 47878,
+        Some(value) => match value.as_u64().and_then(|p| u16::try_from(p).ok()) {
+            Some(p) if p != 0 => p,
+            _ => return err_resp(id, "invalid port"),
+        },
+    };
     let token = PairingToken::new(fingerprint, *secret.secret_bytes(), host, port);
     state.pairing = Some(secret);
     ok(id, serde_json::json!({"token": token.encode()}))
@@ -210,6 +225,9 @@ fn pair_verify(
         Ok(a) => a,
         Err(e) => return err_resp(id, &e),
     };
+    if args.identity_receiver != state.identity.public_key() {
+        return err_resp(id, "receiver identity mismatch");
+    }
     match secret.verify_proof(
         &args.nonce_receiver,
         &args.identity_receiver,

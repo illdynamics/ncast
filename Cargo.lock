@@ -2603,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-android"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "hex",
  "jni 0.21.1",
@@ -2613,7 +2613,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-app"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "eframe",
  "egui",
@@ -2621,13 +2621,15 @@ dependencies = [
  "image",
  "ncast-core",
  "ncast-discovery",
+ "ncast-media",
  "ncast-security",
+ "ncast-session",
  "serde_json",
 ]
 
 [[package]]
 name = "ncast-cli"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "clap",
  "ncast-core",
@@ -2638,14 +2640,14 @@ dependencies = [
 
 [[package]]
 name = "ncast-core"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "ncast-daemon"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "hex",
  "libc",
@@ -2658,7 +2660,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-discovery"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "getifaddrs",
  "mdns-sd",
@@ -2669,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-media"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "glib 0.20.12",
  "gstreamer",
@@ -2688,17 +2690,22 @@ dependencies = [
 
 [[package]]
 name = "ncast-recv"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "clap",
+ "hex",
  "ncast-core",
+ "ncast-discovery",
  "ncast-media",
+ "ncast-security",
+ "ncast-session",
+ "serde_json",
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "ncast-security"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -2714,8 +2721,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ncast-send"
+version = "0.2.1"
+dependencies = [
+ "clap",
+ "hex",
+ "ncast-core",
+ "ncast-discovery",
+ "ncast-media",
+ "ncast-security",
+ "ncast-session",
+ "serde_json",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "ncast-session"
+version = "0.2.1"
+dependencies = [
+ "hex",
+ "ncast-core",
+ "ncast-media",
+ "ncast-security",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "ncast-transport"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "ncast-core",
  "thiserror 1.0.69",
