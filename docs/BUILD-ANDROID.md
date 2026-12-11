@@ -1,29 +1,44 @@
-# Building Ncast on Android
+# Build — Android
 
-Build instructions for the v0.2.1 development candidate. The filenames are expected outputs; successful packaging and runtime qualification must be verified separately.
+## Current state
 
-The Android app reuses the shared Rust core through a JNI `cdylib` (`crates/ncast-android`). The Kotlin layer owns presentation and lifecycle only; identity, fingerprinting and pairing are the same code as every other platform.
+The v0.2.1 Android application is a **preview**. The JNI bridge exposes
+persistent identity, fingerprint and pairing-token helpers. It does **not** yet
+implement MediaProjection capture, a foreground media service, WebRTC media,
+Surface rendering or audio playback. Android casting is `BLOCKED`.
 
-## Prerequisites
-
-- JDK 17
-- Android SDK platform 35, build-tools 35.0.0, NDK 26.3.11579264
-- Rust targets: `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`
-- `cargo-ndk` 3.5.4
+Do not represent the APK as a functional Ncast sender/receiver.
 
 ## Build
 
 ```sh
-cd android
-./gradlew assembleDebug --no-daemon
+export ANDROID_HOME=/path/to/sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo build --release --locked -p ncast-android \
+  --target aarch64-linux-android \
+  --target armv7-linux-androideabi \
+  --target x86_64-linux-android
 ```
 
-The Gradle `buildRustNative` task invokes `cargo ndk` and places `libncast_android.so` under `app/src/main/jniLibs` for arm64-v8a, armeabi-v7a and x86_64.
+Copy the resulting `libncast_android.so` files into
+`android/app/src/main/jniLibs/<abi>/`, then:
 
-Artifact: `ncast-0.2.1-android.apk`.
+```sh
+cd android
+./gradlew assembleDebug
+```
 
-## Signing and MediaProjection
+The APK uses app-private storage for identity and does not require a Google
+account, Play Services or Firebase.
 
-This build is development-signed (debug APK); there is no committed release keystore. See `docs/SIGNING.md`. Screen capture via MediaProjection is not yet wired; the app never starts capture and never bypasses Android permission flows. Protected/DRM content and app-specific audio capture restrictions are respected.
+## Required work to unblock casting
 
-Android TV requires separate layout and remote-control qualification and is not yet advertised as supported.
+1. MediaProjection permission flow per session.
+2. Foreground service with a visible notification and stop action.
+3. WebRTC/MediaCodec pipeline connected to the shared authentication protocol.
+4. Surface rendering and audio playback/AudioRecord.
+5. Orientation, lock-screen and permission-revocation handling.
+6. Emulator + physical device interop tests.
+
+Until these exist, Android remains `BLOCKED`, not `NEEDS_OWNER_TEST`.

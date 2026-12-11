@@ -7,19 +7,52 @@ permissions:
 jobs:
   windows-x86_64:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - name: Build application
-        run: cargo build --release --locked -p ncast-app
-      - name: Stage installer files
+      - name: Install GStreamer runtime and development SDK
         shell: pwsh
         run: |
+          $ver = "1.26.11"
+          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
+          Invoke-WebRequest "$base/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile runtime.msi
+          Start-Process msiexec.exe -Wait -ArgumentList "/i runtime.msi /qn /norestart"
+          Invoke-WebRequest "$base/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile devel.msi
+          Start-Process msiexec.exe -Wait -ArgumentList "/i devel.msi /qn /norestart"
+          choco install pkgconfiglite -y --no-progress
+          $root = [Environment]::GetEnvironmentVariable("GSTREAMER_1_0_ROOT_MSVC_X86_64", "Machine")
+          if (-not $root) { $root = "C:\gstreamer\1.0\msvc_x86_64" }
+          "PKG_CONFIG_PATH=$root\lib\pkgconfig" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$root\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Verify GStreamer development files
+        shell: pwsh
+        run: |
+          $root = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
+          Get-ChildItem "$root\lib\pkgconfig" | Select-Object -First 10
+          & "$root\bin\gst-inspect-1.0.exe" webrtcbin
+          & "$root\bin\gst-inspect-1.0.exe" vp8enc
+      - name: Build application
+        run: cargo build --release --locked -p ncast-app
+      - name: Stage application and bundled runtime
+        shell: pwsh
+        run: |
+          $root = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
           Copy-Item target/release/ncast-app.exe packaging/windows/ncast-app.exe
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          New-Item -ItemType Directory -Force -Path packaging/windows/runtime | Out-Null
+          New-Item -ItemType Directory -Force -Path packaging/windows/runtime/lib/gstreamer-1.0 | Out-Null
+          Copy-Item "$root\bin\*.dll" packaging/windows/runtime/
+          Copy-Item "$root\bin\gst-plugin-scanner.exe" packaging/windows/runtime/
+          Copy-Item "$root\bin\gst-inspect-1.0.exe" packaging/windows/runtime/
+          Copy-Item "$root\bin\gst-launch-1.0.exe" packaging/windows/runtime/
+          Copy-Item "$root\lib\gstreamer-1.0\*.dll" packaging/windows/runtime/lib/gstreamer-1.0/
+          Copy-Item "$root\share\gstreamer-1.0\plugins" packaging/windows/runtime/lib/gstreamer-1.0/ -Recurse -ErrorAction SilentlyContinue
+          Copy-Item "$root\lib\gstreamer-1.0\*.dll" dist/ -ErrorAction SilentlyContinue
+          Get-ChildItem packaging/windows/runtime/lib/gstreamer-1.0 | Select-Object -First 10
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis -y --no-progress

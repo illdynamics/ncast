@@ -1,53 +1,35 @@
-# Ncast Interoperability Matrix
+# Interoperability matrix — v0.2.1
 
-Status vocabulary:
+This matrix separates implemented software paths from physical qualification.
+A blank or owner-test cell is not a software pass.
 
-- `COMPILED` — source compiles for the target.
-- `PACKAGE_BUILT` — installer/package artifact generated.
-- `INSTALL_TESTED` — package installed in a clean environment.
-- `APPLICATION_STARTED` — application launched.
-- `AUTOMATED_INTEROP_PASS` — automated two-peer protocol test passed.
-- `PHYSICAL_DEVICE_PASS` — passed on real hardware.
-- `BLOCKED` — a known blocker prevents the check.
-- `NOT_TESTED` — not exercised in this environment.
+| Sender → Receiver | Signaling/auth | Video | Audio | Package | Evidence |
+|---|---|---|---|---|---|
+| Fedora x86_64 → Fedora x86_64 | PASS | VP8 / H.264 | Opus | RPM | `tools/native_interop.py` |
+| Fedora → Fedora (video only) | PASS | VP8 | none | RPM | `tools/native_interop.py` |
+| Fedora → Fedora (GUI) | PASS | Decoded RGBA in GUI | system sink | RPM | AppSink test + GUI wiring |
+| Fedora aarch64 → Fedora aarch64 | same code path | same engine | same engine | CI RPM | NEEDS_OWNER_TEST |
+| Nuxel ARM64 → Nuxel/Fedora | same code path | same engine | same engine | CI RPM | NEEDS_OWNER_TEST |
+| Windows x86_64 → Fedora | same engine; D3D capture | VP8/H.264 | WASAPI | EXE bundle | NEEDS_OWNER_TEST |
+| macOS ARM64 / Intel → Fedora | same engine; ScreenCaptureKit | VP8/H.264 | OS audio | DMG bundle | NEEDS_OWNER_TEST |
+| Android → Fedora | JNI identity only | none | none | APK | BLOCKED |
+| Fedora → Android | - | - | - | APK | BLOCKED |
+| Fedora → browser | NOT IMPLEMENTED | - | - | - | same-browser lab only |
+| Fedora → Fedora over routed namespace | PASS design (plain IP) | VP8/H.264 | Opus | RPM | NEEDS_OWNER_TEST / routed emulation not run |
+| Fedora → Fedora over ZeroTier | plain IP | VP8/H.264 | Opus | RPM | NEEDS_OWNER_TEST |
+| IPv4 / bracketed IPv6 / hostname endpoints | PASS | - | - | - | endpoint tests + CLI |
 
-Compilation or packaging is never reported as successful screen mirroring.
+## Authentication interoperability
 
-## Package matrix (historical v0.1.0 build evidence)
+All Ncast native peers use the same `ncast-session` handshake:
 
-The v0.2.1 candidate requires fresh package builds, installation and end-to-end software qualification. No v0.2.1 physical or runtime pass is claimed.
+- Ed25519 identity and fresh nonces.
+- Single-use HMAC pairing proof for first use.
+- Receiver consent before SDP.
+- Signed transcript binding both identities, roles, version, session, SDP and
+  DTLS fingerprints.
+- Persistent trust keyed by full fingerprint.
 
-| Platform | Architecture | Status |
-|---|---|---|
-| Fedora Linux | x86_64 | `PACKAGE_BUILT`, `INSTALL_TESTED` locally (binary verified: valid stripped x86_64 ELF, no missing shared libraries) |
-| Fedora Linux | aarch64 | `COMPILED`/`PACKAGE_BUILT` in CI (ARM runner) |
-| Nuxel | aarch64 | `PACKAGE_BUILT` in CI; physical device `NOT_TESTED` |
-| Windows | x86_64 | `PACKAGE_BUILT` in CI; `INSTALL_TESTED` `NOT_TESTED` |
-| macOS Apple Silicon | arm64 | `PACKAGE_BUILT` in CI; `INSTALL_TESTED` `NOT_TESTED` |
-| macOS Intel | x86_64 | `PACKAGE_BUILT` in CI; `INSTALL_TESTED` `NOT_TESTED` |
-| Android | arm64-v8a (+ armv7/x86_64) | `PACKAGE_BUILT` in CI (development-signed); `INSTALL_TESTED` `NOT_TESTED` |
-
-## Protocol interoperability pairs
-
-Each pair requires discovery or manual connection, pairing, authentication, receiver consent, capability negotiation, decoding, termination, reconnection and unauthorized-peer rejection. All pairs are currently `NOT_TESTED` (or `BLOCKED` where the native receive decode is blocked). Automated loopback of the control plane and the sender media path pass; real two-machine and cross-platform casting is the remaining qualification work.
-
-| Sender | Receiver | Status |
-|---|---|---|
-| Fedora | Fedora | `NOT_TESTED` (control plane tested; media receive blocked in sandbox) |
-| Fedora | Windows | `NOT_TESTED` |
-| Fedora | macOS | `NOT_TESTED` |
-| Fedora | Android | `NOT_TESTED` |
-| Fedora | Nuxel | `NOT_TESTED` |
-| Windows | Fedora/macOS/Android | `NOT_TESTED` |
-| macOS | Fedora/Windows/Android | `NOT_TESTED` |
-| Android | Fedora/Windows/macOS/Android | `NOT_TESTED` |
-| Nuxel | Fedora/Windows/macOS/Android | `NOT_TESTED` |
-| Any native | browser receiver | `NOT_TESTED` |
-
-## Network coverage
-
-Ethernet LAN, Wi-Fi WLAN, IPv4, IPv6, manual IP, routed networks, ZeroTier, network loss/jitter and interface-change behavior are all `NOT_TESTED` on physical hardware in this environment. The shared protocol has no subnet or interface hardcoding, which is verified by unit tests.
-
-## Honest summary
-
-The control plane, wire protocol, identity/pairing, discovery primitives and sender media path are compiled and tested. The cross-platform packages are generated. Real multi-device casting, capture, hardware acceleration and physical-device qualification remain open and must not be implied by the package build status.
+Only native Ncast peers implement this handshake today. Browser WebRTC itself
+is standard, but the production browser receiver (including the Ncast
+authentication handshake) is not implemented.

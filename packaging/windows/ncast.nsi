@@ -36,6 +36,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Ncast contributors. All rig
 Section "Install"
   SetOutPath "$INSTDIR"
   File "ncast-app.exe"
+  File /r "runtime\*"
   File "..\..\LICENSE"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -57,6 +58,9 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\gst-*.exe"
+  Delete "$INSTDIR\*.dll"
+  RMDir /r "$INSTDIR\lib"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

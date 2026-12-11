@@ -7,12 +7,15 @@ permissions:
 jobs:
   macos-arm64:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
+      - name: Install GStreamer and bundling tools
+        run: |
+          brew install gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav pkg-config dylibbundler
       - name: Build application bundle and DMG
         run: packaging/macos/build-dmg.sh arm64
       - uses: actions/upload-artifact@v4
@@ -22,15 +25,18 @@ jobs:
           if-no-files-found: error
 
   macos-x86_64:
-    # macos-13 (Intel) runners are retired; cross-compile x86_64 from the
-    # Apple Silicon runner, then verify the final executable architecture.
-    runs-on: macos-latest
-    timeout-minutes: 40
+    # Build on a native Intel runner so Homebrew GStreamer libraries match the
+    # requested architecture. Retired macOS 13 runners are no longer used.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-apple-darwin
+      - name: Install GStreamer and bundling tools
+        run: |
+          brew install gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav pkg-config dylibbundler
       - name: Build application bundle and DMG
         run: packaging/macos/build-dmg.sh x86_64
       - uses: actions/upload-artifact@v4

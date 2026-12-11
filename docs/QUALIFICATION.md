@@ -1,49 +1,85 @@
-# Qualification — alpha foundation
+# Qualification Guide — v0.2.1
 
-## Reproduction (this environment)
+This guide lists every gate and how to reproduce it. A gate passes only when the
+command succeeds and the stated media evidence is present.
+
+## 1. Static and unit gates
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-python -m pip install -r requirements-reference.txt
-python -m unittest discover -s tests -v
-(cd reference/tcp-v0.1 && python -m unittest discover -s tests -v)
-python tools/tcp_smoke.py
-node conformance/validate_js.mjs
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
-cargo run -p ncast-recv -- --selftest
 ```
 
-## Software results
+Required: no warnings, no failures. `ncast-session` tests include real media
+decode through GStreamer and negative authentication cases.
 
-- Python conformance 9/9 PASS; TCP reference 22/22 PASS; TCP smoke PASS.
-- JS oracle 15/15 PASS.
-- Rust fmt/clippy/test PASS (core 10, security 7, transport 3, discovery 5, media 1).
-- Native video encoder path PASS; two-peer WebRTC receive decode BLOCKED (see STATUS).
-
-## Owner device/transport commands (NEEDS_OWNER_TEST)
-
-These are exact commands for owner hardware; they are NOT run here.
+## 2. Native codec self-tests
 
 ```sh
-# Two Linux machines, same LAN. Receiver:
-python3 reference/tcp-v0.1/ncast.py --home ~/.ncast-rx receive --bind <LAN_IP> --port 47878 --pair --advertise <LAN_IP> --out ~/Videos/cast.ts
-# Sender, using the printed ncast://pair token:
-python3 reference/tcp-v0.1/ncast.py --home ~/.ncast-tx send --token 'ncast://pair?...' --source test
-
-# Nuxel capture probe:
-ls /dev/video*; ffmpeg -encoders | grep -E 'h264|v4l2'; python3 -c "import cryptography"
+cargo build -p ncast-recv
+./target/debug/ncast-recv --selftest --codec vp8  --timeout 40
+./target/debug/ncast-recv --selftest --codec h264 --timeout 40
 ```
 
-## Physical matrix
+Required: `selftest ok` with `video_buffers >= 100`, changing frames and decoded
+audio buffers.
 
-| Test | Result |
-|---|---|
-| Two-machine IPv4 Ethernet | NEEDS_OWNER_TEST |
-| Wi-Fi / IPv6 / hotspot / USB Ethernet | NEEDS_OWNER_TEST |
-| ZeroTier two-peer routed path | NEEDS_OWNER_TEST |
-| 30-minute 720p30 native receiver | NEEDS_OWNER_TEST |
-| Browser/native interop on second machine | NEEDS_OWNER_TEST |
-| Nuxel ScreenCast/PipeWire capture | NEEDS_OWNER_TEST |
-| S10+/Moto G7 Power/Pixel native Linux encode | NEEDS_OWNER_TEST |
+## 3. Independent-process authenticated interop
+
+```sh
+cargo build -p ncast-recv -p ncast-send
+python3 tools/native_interop.py
+```
+
+Required: all positive cases decode media and all negative cases exit non-zero.
+The harness uses real TCP sockets, the real pairing token, the real Ed25519
+transcript and real DTLS-SRTP.
+
+## 4. GUI media path
+
+`cargo test -p ncast-session app_sink_delivers_decoded_rgba_frames` proves that
+decoded RGBA frames reach the GUI frame slot. The GUI uses the same
+`ncast-session` API for Cast/Receive/Stop and consent.
+
+Manual GUI check (owner):
+
+1. Start the receiver, copy the token.
+2. On another process/machine, start `ncast-send` with the token and
+   `--source screen --audio mic`.
+3. Accept on the receiver.
+4. Verify live changing video in the window and audible audio.
+5. Press Stop on both sides and confirm the session state returns to stopped.
+
+## 5. Package gates
+
+```sh
+packaging/fedora/build-rpm.sh x86_64
+rpm -qpl dist/ncast-0.2.1-fedora-x86_64.rpm
+rpm -qpR dist/ncast-0.2.1-fedora-x86_64.rpm
+```
+
+Extract and run the packaged engine:
+
+```sh
+TMP=$(mktemp -d)
+(cd "$TMP" && rpm2cpio /path/to/ncast-0.2.1-fedora-x86_64.rpm | cpio -idm)
+"$TMP/usr/bin/ncast-recv" --selftest --codec vp8
+```
+
+## 6. Physical / platform gates (owner)
+
+Record `PHYSICAL_PASS` only after observing real media on real hardware:
+
+- Fedora laptop screen + microphone → Fedora receiver.
+- Windows sender → Fedora receiver (and reverse).
+- macOS ARM64 and Intel sender → Fedora receiver.
+- Nuxel S10+ receive/cast with the Nuxel RPM.
+- Android casting (blocked until implemented).
+- Ethernet/Wi-Fi, IPv4/IPv6/hostname, routed namespace and ZeroTier.
+- 30-minute endurance and manual reconnect.
+
+## Verdict vocabulary
+
+`COMPILED`, `PACKAGE_BUILT`, `INSTALL_TESTED`, `RUNTIME_PASS`, `INTEROP_PASS`,
+`PHYSICAL_PASS`, `NEEDS_OWNER_TEST`, `BLOCKED`.

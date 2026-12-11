@@ -1,25 +1,55 @@
-# Building Ncast on Windows
-
-Build instructions for the v0.2.1 development candidate. The filenames are expected outputs; successful packaging and runtime qualification must be verified separately.
+# Build — Windows x86_64
 
 ## Prerequisites
 
-- Windows x86_64 with the Rust `x86_64-pc-windows-msvc` target (MSVC toolchain).
-- NSIS 3 for the installer.
+- Rust stable with the `x86_64-pc-windows-msvc` target.
+- Visual Studio Build Tools (C++).
+- GStreamer MSVC runtime **and** development installers (1.26.x):
+  - `gstreamer-1.0-msvc-x86_64-<ver>.msi`
+  - `gstreamer-1.0-devel-msvc-x86_64-<ver>.msi`
+- `pkg-config` (for example `choco install pkgconfiglite`).
+- NSIS 3.
+
+Set the environment:
+
+```powershell
+$root = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
+$env:PKG_CONFIG_PATH = "$root\lib\pkgconfig"
+$env:PATH = "$root\bin;$env:PATH"
+```
 
 ## Build
 
 ```powershell
 cargo build --release --locked -p ncast-app
-Copy-Item target/release/ncast-app.exe packaging/windows/ncast-app.exe
-cd packaging/windows
-makensis ncast.nsi
 ```
 
-The installer is `ncast-0.2.1-windows-x86_64-setup.exe`.
+The GUI is the sender and receiver. `ncast-send`/`ncast-recv` are Unix-oriented
+CLI tools and are not packaged on Windows.
 
-The installer installs `ncast-app.exe`, creates Start Menu and optional desktop shortcuts, registers an uninstall entry, and ships the license. The application does not require the user to install Rust, Python, FFmpeg, or GStreamer manually. No firewall rules are disabled; optional Windows Firewall prompts/configuration for discovery are a future, narrowly scoped addition.
+## Installer
 
-## Signing
+Stage the runtime and build the installer:
 
-Without Authenticode credentials the installer is unsigned and SmartScreen may warn. See `docs/SIGNING.md`.
+```powershell
+Copy-Item target\release\ncast-app.exe packaging\windows\ncast-app.exe
+New-Item -ItemType Directory -Force packaging\windows\runtime\lib\gstreamer-1.0
+Copy-Item "$root\bin\*.dll" packaging\windows\runtime\
+Copy-Item "$root\bin\gst-plugin-scanner.exe" packaging\windows\runtime\
+Copy-Item "$root\bin\gst-inspect-1.0.exe" packaging\windows\runtime\
+Copy-Item "$root\lib\gstreamer-1.0\*.dll" packaging\windows\runtime\lib\gstreamer-1.0\
+cd packaging\windows
+& "C:\Program Files (x86)\NSIS\makensis.exe" ncast.nsi
+```
+
+The app sets `GST_PLUGIN_PATH`, `GST_PLUGIN_SCANNER` and `PATH` relative to the
+installed executable.
+
+## Capture and audio
+
+- Screen: `d3d11screencapturesrc` (Windows Graphics Capture).
+- Audio: `wasapisrc`.
+- Verify with `gst-inspect-1.0`.
+
+Physical install/launch/capture is an owner test. The build environment cannot
+run Windows.

@@ -1,212 +1,199 @@
 # Ncast Architecture
 
-This document describes the v0.2.1 candidate architecture with GitHub-renderable Mermaid diagrams. The integrated network session engine, native receive decode, real capture, and production browser receiver remain planned or unqualified; diagrams showing them describe the target, not completed functionality.
+This document describes the **implemented v0.2.1 architecture**. Diagrams show
+the real sender/receiver and authenticated session paths. Android media and the
+production browser receiver are called out as gaps, not as completed flows.
 
-## A. High-level system architecture
-
-```mermaid
-flowchart LR
-  subgraph Senders[Send devices]
-    FA[Ncast.app Fedora]
-    WA[Ncast.app Windows]
-    MA[Ncast.app macOS]
-    AN[Android app]
-  end
-  subgraph Receivers[Receive devices]
-    FR[Ncast Fedora/Nuxel]
-    WR[Ncast Windows]
-    MR[Ncast macOS]
-    AR[Android]
-    BR[Browser receiver]
-  end
-  subgraph Core[Shared Ncast core]
-    P[ncast.control.v1 protocol]
-    ID[Device identity]
-    PA[Pairing & auth]
-    SM[Session management]
-    MT[Media transport WebRTC]
-  end
-  subgraph Platform[Platform backends]
-    DISC[Discovery]
-    CAP[Capture]
-    ENC[Encode/decode]
-    NET[Network interfaces]
-  end
-
-  Senders --> P
-  Receivers --> P
-  P --> ID
-  P --> PA
-  P --> SM
-  MT --> P
-  DISC --> Platform
-  CAP --> Platform
-  ENC --> Platform
-  NET --> Platform
-  Senders -.-> Platform
-  Receivers -.-> Platform
-```
-
-The shared Rust core (`ncast-core`, `ncast-security`, `ncast-transport`, `ncast-discovery`) is used by every application. Platform-specific capture, media and permission backends are separate.
-
-## B. Protocol layer architecture
-
-```mermaid
-flowchart TB
-  A[Application layer]
-  C[ncast.control.v1]
-  S[Session & security layer]
-  T[Transport abstraction]
-  W[WebRTC data/media]
-  TCP[Experimental TLS/TCP reference]
-  Q[Future QUIC transport]
-  IP[Underlying IP networking]
-
-  A --> C
-  C --> S
-  S --> T
-  T --> W
-  T --> TCP
-  T --> Q
-  W --> IP
-  TCP --> IP
-  Q --> IP
-```
-
-`TCP` and `QUIC` are experimental/future and are not wire-compatible with the WebRTC profile. The WebRTC transport is the production profile.
-
-## C. End-to-end media pipeline
+## A. System components
 
 ```mermaid
 flowchart LR
-  SRC[Screen or media source]
-  CAP[Platform capture backend]
-  BUF[SHM or DMA-BUF buffers]
-  CONV[Colour conversion]
-  ENC[Hardware or software encoder]
-  ENCRYPT[Encrypted transport DTLS-SRTP]
-  DEC[Receiver decoder]
-  RENDER[Rendering & audio playback]
+  subgraph Apps[Applications]
+    GUI[ncast-app GUI]
+    SEND[ncast-send CLI]
+    RECV[ncast-recv CLI]
+    ADB[ncast-android JNI]
+  end
 
-  SRC --> CAP --> BUF --> CONV --> ENC --> ENCRYPT --> DEC --> RENDER
+  subgraph Session[ncast-session]
+    HS[Mutual Ed25519 handshake]
+    PP[Pairing proof + consent]
+    TR[SDP/DTLS transcript binding]
+    ORCH[Session threads and lifecycle]
+  end
+
+  subgraph Media[ncast-media]
+    ENC[Send pipeline VP8/H264 + Opus]
+    DEC[Receive pipeline decode + render]
+    CAP[Test / screen / audio sources]
+  end
+
+  subgraph Security[ncast-security]
+    ID[Ed25519 identity]
+    TS[Atomic trust store]
+    PT[Single-use pairing token]
+  end
+
+  subgraph Foundation[Shared foundation]
+    CORE[ncast.control.v1 envelope/CBOR]
+    DISC[Discovery and endpoints]
+    TRAN[ncast-transport bounded queue]
+  end
+
+  GUI --> ORCH
+  SEND --> ORCH
+  RECV --> ORCH
+  ORCH --> HS
+  ORCH --> PP
+  ORCH --> TR
+  ORCH --> ENC
+  ORCH --> DEC
+  ENC --> CAP
+  HS --> ID
+  PP --> PT
+  HS --> TS
+  DISC --> GUI
+  DISC --> SEND
+  CORE --> Session
+  TRAN --> Session
+  ADB --> ID
+  ADB --> PT
 ```
 
-Zero-copy (DMA-BUF) paths are only claimed when the complete pipeline is verified. The default documented path is a conventional memory-copy path with a software encoder fallback.
-
-## D. Discovery, pairing and casting sequence
+## B. Authenticated session handshake
 
 ```mermaid
 sequenceDiagram
-  participant S as Sender
-  participant R as Receiver
-  participant D as Discovery
-  S->>D: browse/announce (untrusted)
-  R->>D: advertise (untrusted)
-  S->>R: manual or discovered address
-  S->>R: pairing token (out-of-band)
-  R->>R: verify single-use token & identity
-  R->>S: trust established
-  S->>R: HELLO (identity, role, version)
-  R->>S: authenticate & capability negotiation
-  R->>R: explicit receiver consent
-  S->>R: transport establishment (WebRTC)
-  S->>R: encrypted media streaming
-  S->>R: session termination
+  participant S as Sender (ncast-send / GUI)
+  participant R as Receiver (ncast-recv / GUI)
+  S->>R: ClientHello(identity, nonce_c, profile, capability)
+  R->>R: Validate key, check trust store
+  R->>S: ServerHello(identity, nonce_s, session_id, trusted?, pairing_required?)
+  S->>S: Check receiver fingerprint (token/--expect)
+  opt First use
+    S->>R: PairProof(HMAC-SHA256(secret, nonce_s, both identities))
+    R->>R: Verify single-use secret; consume on success
+  end
+  S->>R: ClientAuth(Ed25519 transcript, sender role)
+  R->>R: Verify signature and pairing proof
+  R->>R: Ask local user for consent
+  R->>S: ServerAuth(Ed25519 transcript, receiver role) + Accept
+  S->>R: Offer(SDP)
+  R->>S: Answer(SDP)
+  S->>R: ICE candidates
+  R->>S: ICE candidates
+  S->>R: Bind(signature over offer+answer+DTLS fingerprints)
+  R->>S: Bind(signature over offer+answer+DTLS fingerprints)
+  S->>R: DTLS-SRTP VP8/H264 + Opus
+  Note over S,R: Media is declared ready only after Bind verifies
 ```
 
-Discovery is never trusted as authentication. Pairing binds the receiver identity through an out-of-band token before any media.
+Any mismatched identity, fingerprint, pairing proof, signature or prior consent
+denial terminates the session before SDP negotiation.
 
-## E. Session state machine
+## C. Media pipeline
+
+```mermaid
+flowchart TB
+  subgraph Sender
+    VS[videotestsrc or screen source]
+    AS[audiotestsrc or microphone]
+    VC[videoconvert / videoscale]
+    VENC[vp8enc or openh264enc + h264parse]
+    VPAY[rtpvp8pay / rtph264pay]
+    AENC[opusenc]
+    APAY[rtpopuspay]
+    WB1[webrtcbin]
+    VS --> VC --> VENC --> VPAY --> WB1
+    AS --> AENC --> APAY --> WB1
+  end
+
+  subgraph Receiver
+    WB2[webrtcbin src pads]
+    DB[decodebin]
+    VDEC[videoconvert]
+    ADEC[audioconvert / audioresample]
+    VOUT[autovideosink / AppSink RGBA / fakesink]
+    AOUT[autoaudiosink / fakesink]
+    WB2 --> DB
+    DB -->|video/x-raw| VDEC --> VOUT
+    DB -->|audio/x-raw| ADEC --> AOUT
+  end
+
+  WB1 ==>|DTLS-SRTP| WB2
+```
+
+The receiver links `webrtcbin` pads to `decodebin` synchronously in the
+pad-added callback. Deferring this link through the GLib main context caused the
+original first-buffer `not-linked` failure.
+
+## D. Session lifecycle
 
 ```mermaid
 stateDiagram-v2
   [*] --> Idle
-  Idle --> Pairing: pairing token
-  Pairing --> Trusted: verify proof
-  Pairing --> Idle: reject/timeout
-  Trusted --> Negotiating: HELLO/session request
-  Negotiating --> Streaming: consent + transport ready
-  Negotiating --> Idle: reject/busy
-  Streaming --> Paused: privacy pause
-  Paused --> Streaming: resume
-  Streaming --> Reconnecting: network loss
-  Reconnecting --> Streaming: fresh consent + resume
-  Reconnecting --> Idle: failure/timeout
-  Streaming --> Idle: stop
-  Paused --> Idle: stop
+  Idle --> Listening: receiver starts listener
+  Idle --> Connecting: sender connects
+  Listening --> Authenticating: peer arrives
+  Connecting --> Authenticating: TCP connected
+  Authenticating --> Rejected: bad token/signature/identity
+  Authenticating --> ConsentPending: receiver consent required
+  ConsentPending --> Rejected: user denies
+  ConsentPending --> Negotiating: user accepts
+  Authenticating --> Negotiating: auto-accept/test mode
+  Negotiating --> Binding: offer/answer/ICE complete
+  Binding --> MediaActive: both transcript bindings verified
+  MediaActive --> Stopped: Stop / peer stop / error
+  Rejected --> [*]
+  Stopped --> [*]
 ```
 
-## F. Cross-platform architecture
+## E. Deployment topology
+
+```mermaid
+flowchart LR
+  subgraph Home[Ordinary IP network]
+    F[Fedora x86_64/aarch64]
+    N[Nuxel ARM64]
+    W[Windows x86_64]
+    M[macOS arm64/x86_64]
+    A[Android arm64]
+  end
+  Z[ZeroTier or routed private network]
+  F <-->|TCP signaling + DTLS-SRTP| W
+  F <-->|TCP signaling + DTLS-SRTP| M
+  N <-->|TCP signaling + DTLS-SRTP| M
+  A <-.->|not implemented| F
+  F <-->|plain IP routing| Z
+```
+
+## F. Trust model
 
 ```mermaid
 flowchart TB
-  CORE[Shared Ncast protocol core]
-  F[Fedora app + RPM]
-  N[Nuxel app + RPM]
-  W[Windows app + NSIS]
-  M[macOS app + DMG]
-  A[Android app + APK]
-
-  F --> CORE
-  N --> CORE
-  W --> CORE
-  M --> CORE
-  A --> CORE
-  F -.-> FW[Wayland/XDG portal/PipeWire]
-  N -.-> NW[Phoc/wlroots/PipeWire]
-  W -.-> WW[Windows Graphics Capture/WASAPI]
-  M -.-> MW[ScreenCaptureKit/Core Audio]
-  A -.-> AW[MediaProjection/MediaCodec]
+  TOKEN[Out-of-band ncast://pair token] --> FP[Expected receiver fingerprint]
+  TOKEN --> SECRET[Single-use 256-bit secret]
+  HELLO[ServerHello identity] --> FPCHECK{fingerprint matches?}
+  FP --> FPCHECK
+  FPCHECK -->|no| REJECT[Reject before media]
+  FPCHECK -->|yes| SIG{Ed25519 transcripts valid?}
+  SECRET --> PROOF{HMAC proof valid?}
+  PROOF -->|no| REJECT
+  SIG -->|no| REJECT
+  SIG -->|yes| CONSENT{Receiver consents?}
+  PROOF -->|yes| CONSENT
+  CONSENT -->|no| REJECT
+  CONSENT -->|yes| TRUST[Persist verified identity in trust store]
+  TRUST --> BIND{Bind signatures and DTLS fingerprints match?}
+  BIND -->|no| REJECT
+  BIND -->|yes| MEDIA[Media allowed]
 ```
 
-## G. Network architecture
+## G. Explicit gaps
 
-```mermaid
-flowchart LR
-  L[Local Ethernet casting]
-  WL[Wi-Fi casting]
-  R[Routed private-network casting]
-  Z[ZeroTier connectivity]
-  NR[Native receivers]
-  BR[Browser receivers]
-  HDMI[Optional HDMI receiver devices]
-
-  L --> NR
-  WL --> NR
-  R --> NR
-  Z --> NR
-  L --> BR
-  WL --> BR
-  R --> BR
-  Z --> BR
-  L -.-> HDMI
-```
-
-No mandatory central cloud service is required for any of these paths.
-
-## H. CI/CD and release architecture
-
-```mermaid
-flowchart LR
-  FB[Feature branch] --> PR[Pull request]
-  PR --> CI[CI qualification]
-  CI --> MAIN[Main branch]
-  MAIN --> TAG[Version tag v0.2.1]
-  TAG --> FEDX[Fedora x86_64 RPM]
-  TAG --> FEDA[Fedora aarch64 RPM]
-  TAG --> NUX[Nuxel aarch64 RPM]
-  TAG --> WIN[Windows x86_64 EXE]
-  TAG --> MACA[macOS arm64 DMG]
-  TAG --> MACX[macOS x86_64 DMG]
-  TAG --> AND[Android APK]
-  FEDX --> VER[Artifact verification]
-  FEDA --> VER
-  NUX --> VER
-  WIN --> VER
-  MACA --> VER
-  MACX --> VER
-  AND --> VER
-  VER --> REL[GitHub Release]
-```
-
-All seven mandatory package targets are produced in parallel and must pass before the release is published.
+- Android has identity/pairing JNI only; MediaProjection/WebRTC media is not
+  implemented.
+- The browser receiver is a laboratory, not a production authenticated
+  receiver.
+- TCP signaling is authenticated but not yet TLS-wrapped.
+- Adaptive bitrate and automatic reconnection are not implemented.

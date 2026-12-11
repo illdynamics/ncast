@@ -1,43 +1,71 @@
-# Verification status — protocol foundation + native media skeleton
+# Verification status — v0.2.1 first-cast beta
 
-Historical foundation report (`0.1.0-alpha.0`, 2026-12-10). Current development version: `v0.2.1`; no new runtime pass is claimed. See [release repair status](RELEASE-REPAIR-v0.2.1.md) and the first-cast mission. This is NOT a finished product.
+Date: 2026-12-11. Environment: Fedora 43 x86_64, Rust 1.100.1, GStreamer
+1.26.11 with `webrtcbin`, libnice and OpenH264, Python 3.11, no display server,
+no second physical machine.
 
-## Executed in this environment
+This document records **measured** results. It does not treat compilation as
+proof of casting.
+
+## Automated results
 
 | Check | Result |
 |---|---|
-| Python control/session conformance | PASS, 9/9 |
-| TCP reference unit tests | PASS, 22/22 |
-| TCP separate-process smoke (loopback, synthetic H.264) | PASS |
-| Rust workspace build | PASS, all 8 crates + 3 binaries |
-| Rust unit tests | PASS, core 10, security 7, transport 3, discovery 5, media 1 |
 | `cargo fmt --all --check` | PASS |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
-| `cargo test --workspace --locked` | PASS |
-| JavaScript oracle (`conformance/validate_js.mjs`) | PASS, 15 vectors |
-| Native video encoder path (vp8enc) | PASS, real encoded buffers |
-| Native two-peer WebRTC receive decode | BLOCKED in sandbox: signaling/ICE/DTLS connect, but decoded buffers are not emitted; exact reproduction in `tools/ncast-media-probe` pending owner hardware/plugin validation |
-| Real screen/audio capture (Nuxel/PipeWire) | NOT RUN / NEEDS_OWNER_TEST |
-| Two-machine LAN/WLAN/IPv6/hotspot/USB Ethernet | NOT RUN / NEEDS_OWNER_TEST |
-| ZeroTier two-peer route | NOT RUN / NEEDS_OWNER_TEST |
-| Browser receiver on a separate physical machine | NOT RUN / NEEDS_OWNER_TEST |
-| Galaxy S10+/Moto G7 Power/Pixel native Linux encode | NOT RUN / NEEDS_OWNER_TEST |
+| `cargo test --workspace --locked` | PASS (core 10, security 9, discovery 5, transport 3, media 3, session 4) |
+| `ncast-recv --selftest --codec vp8` | PASS: 100 video buffers, 99 changed, 160+ audio buffers |
+| `ncast-recv --selftest --codec h264` | PASS: 100 video buffers, 99 changed, 160+ audio buffers |
+| `python3 tools/native_interop.py` | PASS: 3 positive and 4 negative independent-process cases |
+| Fedora x86_64 RPM build | PASS |
+| Packaged `ncast-recv --selftest --codec vp8` | PASS from extracted RPM |
+| Python conformance / TCP reference | PASS (pre-existing vector suite) |
+| Browser WebRTC lab | PASS (same-browser lab; not the production receiver) |
 
-Environment: Fedora 43 x86_64, Python 3.11.8, FFmpeg 7.1.5 with libx264, GStreamer 1.26.11 with webrtcbin/libnice, Rust 1.100.1 (rustup toolchain), Node 20. Loopback tests do not establish remote connectivity, latency, throughput, hardware acceleration or production security.
+## Independent-process interop evidence
 
-## What the Rust workspace actually contains
+Each positive case launches one `ncast-recv --listen` process and one
+`ncast-send --connect` process with separate home directories and a real
+single-use pairing token.
 
-- `ncast-core`: complete `ncast.control.v1` envelope, deterministic CBOR subset, stable 22-message registry, schema validation, session state guard, per-direction ID tracker, golden/negative/property tests.
-- `ncast-security`: Ed25519 native identity, atomic 0600 trust store, single-use 256-bit pairing tokens, HMAC pairing proofs, domain-separated transcript, tests.
-- `ncast-discovery`: interface/route enumeration, candidate filtering, IPv4/bracketed-IPv6 endpoints, DNS-SD advertisement wrapper, tests.
-- `ncast-transport`: bounded FIFO control channel, strict message-ID/replay guard, tests.
-- `ncast-media`: GStreamer `webrtcbin` sender/receiver scaffolding, SDP offer/answer/ICE signaling, sender encode pipeline; native video encode verified, two-peer receive decode blocked (above).
-- `ncast-daemon` (`ncastd`), `ncast-cli` (`ncastctl`), `ncast-recv`: versioned local Unix-socket IPC, CLI, receiver selftest binary.
+| Case | Receiver result |
+|---|---|
+| VP8 + Opus | 100 decoded video buffers, 99 changed frames, 166 audio buffers, 1280x720, transcript verified |
+| H.264 + Opus | 100 decoded video buffers, 99 changed frames, 168 audio buffers, 1280x720, transcript verified |
+| VP8 video-only | 100 decoded video buffers, 99 changed frames, no audio (expected) |
+| Wrong pairing secret | sender exit 1, receiver exit 1 |
+| Untrusted identity without token | sender exit 1, receiver exit 1 |
+| Wrong receiver fingerprint | sender exit 1, receiver exit 1 |
+| Consent denial | sender exit 1, receiver exit 1 |
 
-## Known blockers
+## Package evidence
 
-1. Native two-peer WebRTC receive decode is not emitting decoded buffers in this sandbox even though `webrtcbin` reaches DTLS/ICE connected and validates remote SSRCs. This is a real software gate, not a hardware gate.
-2. No real Nuxel screen capture, no physical device, LAN/WLAN/ZeroTier/browser interop, no hardware encode. These are `NEEDS_OWNER_TEST`.
-3. Legacy TLS/TCP reference still has its documented limitations and remains disabled-by-default experimental.
+- `ncast-0.2.1-fedora-x86_64.rpm` built locally and extracted. It contains
+  `ncast-app`, `ncastd`, `ncastctl`, `ncast-recv` and `ncast-send`.
+- The extracted `ncast-recv --selftest --codec vp8` decoded 100 changed frames
+  and 161 audio buffers.
+- RPM requires `gstreamer1`, `gstreamer1-plugins-base`,
+  `gstreamer1-plugins-good`, `gstreamer1-plugins-bad-free`,
+  `gstreamer1-plugin-openh264`, `libnice-gstreamer1` and `pipewire-gstreamer`.
 
-Do not promote this as a finished MVP. Next step is to fix blocker 1 on owner hardware with GStreamer debug logs, then qualify capture and transport on devices.
+## Not executed here (owner hardware / environment)
+
+| Check | Status |
+|---|---|
+| Real PipeWire/X11 screen capture with a controlled display | NEEDS_OWNER_TEST (no display in build environment) |
+| Real microphone/system audio capture | NEEDS_OWNER_TEST |
+| Windows install/launch/capture | NEEDS_OWNER_TEST |
+| macOS install/launch/ScreenCaptureKit capture | NEEDS_OWNER_TEST |
+| Android casting | BLOCKED: APK has identity/pairing preview only |
+| Nuxel S10+ casting | NEEDS_OWNER_TEST (same Linux engine; runtime packages unverified on Nuxel) |
+| Native-to-browser receiver | NOT IMPLEMENTED |
+| ZeroTier / routed private network | NEEDS_OWNER_TEST (no overlay peers) |
+| Adaptive bitrate / automatic reconnect | NOT IMPLEMENTED |
+| TLS-wrapped signaling | NOT IMPLEMENTED (authenticated TCP signaling; DTLS-SRTP media) |
+
+## Classification
+
+**PARTIAL — Linux/Fedora casting core ready for owner physical testing; not
+READY_FOR_OWNER_BETA_TEST across all platforms.** The remaining blockers are
+software gaps (Android media, production browser receiver, TLS signaling,
+adaptive reconnect) and physical hardware tests, not media-engine failures.

@@ -1,25 +1,41 @@
-# Building Ncast on macOS
-
-Build instructions for the v0.2.1 development candidate. The filenames are expected outputs; successful packaging and runtime qualification must be verified separately.
+# Build — macOS ARM64 / Intel
 
 ## Prerequisites
 
-- macOS with the Rust target for your architecture:
-  - Apple Silicon: `aarch64-apple-darwin`
-  - Intel: `x86_64-apple-darwin`
+- Rust stable with the target architecture.
+- Homebrew packages:
+  `gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav pkg-config dylibbundler`.
 
 ## Build
 
 ```sh
-./packaging/macos/build-dmg.sh arm64     # or x86_64
+rustup target add aarch64-apple-darwin   # Apple Silicon
+rustup target add x86_64-apple-darwin    # Intel
+cargo build --release --locked -p ncast-app --target aarch64-apple-darwin
+packaging/macos/build-dmg.sh arm64
 ```
 
-The script builds `ncast-app`, assembles `Ncast.app` with `Info.plist`, the `Ncast.icns` icon, and privacy usage descriptions, ad-hoc signs the bundle when no Developer ID is present, and creates a DMG with an Applications folder shortcut.
+On an Intel host, use `x86_64` and `build-dmg.sh x86_64`. The build must run on
+a matching architecture because the GStreamer dylibs are architecture-specific.
 
-Artifacts: `dist/ncast-0.2.1-macos-arm64.dmg` and `dist/ncast-0.2.1-macos-x86_64.dmg`.
+## Bundling
 
-Minimum supported macOS for this build is 13.0 (declared in `Info.plist`). Intel builds target `macos-13` runners and do not claim support for every historical Intel Mac.
+`build-dmg.sh`:
 
-## Signing and notarization
+1. Builds `Ncast.app`.
+2. Copies GStreamer plugin dylibs into `Contents/Resources/gstreamer-1.0`.
+3. Copies `gst-plugin-scanner`.
+4. Runs `dylibbundler` on the executable and plugins, placing dependencies in
+   `Contents/Frameworks`.
+5. Ad-hoc signs the bundle (or uses `MACOS_SIGNING_IDENTITY` when supplied).
+6. Creates the DMG.
 
-See `docs/SIGNING.md`. Without Apple credentials the DMG is ad-hoc/unsigned and Gatekeeper will warn.
+The app sets `GST_PLUGIN_PATH` and `GST_PLUGIN_SCANNER` relative to the bundle.
+
+## Permissions
+
+Add Screen Recording and Microphone permissions in System Settings → Privacy &
+Security. The app declares usage strings in `Info.plist`.
+
+Physical packet capture/install is an owner test. The build environment cannot
+run macOS.
