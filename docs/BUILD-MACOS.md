@@ -3,8 +3,14 @@
 ## Prerequisites
 
 - Rust stable with the target architecture.
-- Homebrew packages:
+- Apple Silicon: Homebrew packages
   `gstreamer libnice libnice-gstreamer pkg-config dylibbundler`.
+- Intel / deterministic CI: the official universal GStreamer
+  `1.26.11` runtime and development `.pkg` files, plus Homebrew
+  `pkg-config dylibbundler`. Point
+  `NCAST_MACOS_GSTREAMER_ROOT` at
+  `/Library/Frameworks/GStreamer.framework/Versions/1.0`; the universal
+  framework contains the WebRTC, libnice, VP8, Opus and H.264 plugins.
 
 ## Build
 
@@ -12,13 +18,16 @@
 rustup target add aarch64-apple-darwin   # Apple Silicon
 rustup target add x86_64-apple-darwin    # Intel
 packaging/macos/build-dmg.sh arm64
-# or on an Intel host:
-packaging/macos/build-dmg.sh x86_64
+# Intel with the official universal framework (works on either host):
+NCAST_MACOS_GSTREAMER_ROOT=/Library/Frameworks/GStreamer.framework/Versions/1.0 \
+  packaging/macos/build-dmg.sh x86_64
 ```
 
-The build must run on a matching architecture because the Homebrew GStreamer
-dylibs are architecture-specific. CI uses `macos-latest` (arm64) and
-`macos-26-intel` (Intel).
+Homebrew GStreamer dylibs are architecture-specific, so Homebrew mode must run
+on a matching host. The official universal framework mode can cross-build the
+x86_64 DMG on an Apple Silicon host. CI uses `macos-latest` (arm64, Homebrew)
+and `macos-26-intel` (x86_64, SHA256-verified official universal framework) so
+the Intel build does not depend on a Homebrew source build.
 
 ## Bundling
 

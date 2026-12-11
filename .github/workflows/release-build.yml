@@ -129,16 +129,33 @@ jobs:
           key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release-build.yml') }}
           restore-keys: |
             brew-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install GStreamer and bundling tools
+      - name: Install universal GStreamer runtime and bundling tools
         run: |
-          brew install --force-bottle gstreamer libnice libnice-gstreamer pkg-config dylibbundler \
-            || brew install gstreamer libnice libnice-gstreamer pkg-config dylibbundler
-          GST="$(brew --prefix gstreamer)/bin/gst-inspect-1.0"
-          "$GST" webrtcbin
-          "$GST" nicesrc
-          "$GST" vp8enc
-          "$GST" opusenc
-          "$GST" dtlssrtpenc
+          set -euo pipefail
+          GSTVER=1.26.11
+          BASE="https://gstreamer.freedesktop.org/data/pkg/osx/$GSTVER"
+          curl -fL "$BASE/gstreamer-1.0-$GSTVER-universal.pkg" -o gst-runtime.pkg
+          curl -fL "$BASE/gstreamer-1.0-$GSTVER-universal.pkg.sha256sum" -o gst-runtime.sha256
+          shasum -a 256 -c gst-runtime.sha256
+          curl -fL "$BASE/gstreamer-1.0-devel-$GSTVER-universal.pkg" -o gst-devel.pkg
+          curl -fL "$BASE/gstreamer-1.0-devel-$GSTVER-universal.pkg.sha256sum" -o gst-devel.sha256
+          shasum -a 256 -c gst-devel.sha256
+          sudo installer -pkg gst-runtime.pkg -target /
+          sudo installer -pkg gst-devel.pkg -target /
+          brew install --force-bottle pkg-config dylibbundler \
+            || brew install pkg-config dylibbundler
+          GST_ROOT=/Library/Frameworks/GStreamer.framework/Versions/1.0
+          GST_INSPECT="$(find "$GST_ROOT" -name gst-inspect-1.0 -print -quit)"
+          test -x "$GST_INSPECT"
+          "$GST_INSPECT" webrtcbin
+          "$GST_INSPECT" nicesrc
+          "$GST_INSPECT" vp8enc
+          "$GST_INSPECT" opusenc
+          "$GST_INSPECT" dtlssrtpenc
+          PC_DIRS="$(find "$GST_ROOT" -name '*.pc' -type f -exec dirname {} \; | sort -u | paste -sd: -)"
+          test -n "$PC_DIRS"
+          echo "NCAST_MACOS_GSTREAMER_ROOT=$GST_ROOT" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$PC_DIRS" >> "$GITHUB_ENV"
       - name: Build application bundle and DMG
         run: packaging/macos/build-dmg.sh x86_64
       - uses: actions/upload-artifact@v4

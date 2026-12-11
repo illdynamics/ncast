@@ -83,12 +83,15 @@ dpkg-deb -x dist/ncast-0.2.4-linux-deb-amd64.deb "$TMP"
 
 ## 6. macOS package gate
 
-`packaging/macos/build-dmg.sh arm64` runs the bundled `ncast-recv --selftest`
-for VP8 and H.264 before creating the DMG. It also fails if any Homebrew path
-survives in `otool -L`, if `dylibbundler` cannot resolve a dependency, or if the
-required `libgstnice` / WebRTC / VP8 / Opus / H.264 plugins are missing. This is
-the regression guard for the old `libgstaudio-1.0.0.dylib` prompt loop and the
-GStreamer 1.28 `libnice-gstreamer` split.
+`packaging/macos/build-dmg.sh arm64` uses Homebrew GStreamer. The x86_64 CI
+build uses the SHA256-verified official universal GStreamer 1.26.11 packages
+via `NCAST_MACOS_GSTREAMER_ROOT`. Both run the bundled `ncast-recv --selftest`
+for VP8 and H.264 before creating the DMG. They fail if any Homebrew or
+`GStreamer.framework` path survives in `otool -L`, if `dylibbundler` cannot
+resolve a dependency, or if the required `libgstnice` / WebRTC / VP8 / Opus /
+H.264 plugins are missing. This is the regression guard for the old
+`libgstaudio-1.0.0.dylib` prompt loop and the GStreamer 1.28
+`libnice-gstreamer` split.
 
 ## 7. iOS package gate
 

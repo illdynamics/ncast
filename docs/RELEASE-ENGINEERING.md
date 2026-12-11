@@ -101,10 +101,13 @@ sbom.json
   mounted source tree.
 - The Linux RPM and Nuxel jobs build inside a Fedora container and emit
   `linux-rpm-*` / `nuxel-*` asset names.
-- The macOS jobs install Homebrew GStreamer plus the separate
-  `libnice-gstreamer` formula, bundle `libgstnice`, de-duplicate `LC_RPATH` on
-  Frameworks/plugins, and run the packaged VP8/H.264 `ncast-recv --selftest`
-  before creating the DMG.
+- The macOS arm64 job installs Homebrew GStreamer plus the separate
+  `libnice-gstreamer` formula. The x86_64 job installs the SHA256-verified
+  official universal GStreamer 1.26.11 runtime and development packages and
+  points `NCAST_MACOS_GSTREAMER_ROOT` at `GStreamer.framework`; this avoids
+  Homebrew source builds on the Intel runner. Both paths bundle `libgstnice`,
+  de-duplicate `LC_RPATH` on Frameworks/plugins, and run the packaged
+  VP8/H.264 `ncast-recv --selftest` before creating the DMG.
 - The iOS job builds a Rust XCFramework for device and simulator, generates the
   XcodeGen project, and packages an unsigned device IPA. The IPA must be signed
   by the user with an Apple Developer identity.
