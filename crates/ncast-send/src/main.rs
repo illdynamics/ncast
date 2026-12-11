@@ -96,7 +96,6 @@ fn main() {
     }
 }
 
-#[allow(unused_assignments)]
 fn run(cli: &Cli) -> Result<(), String> {
     let home = cli.home.clone().unwrap_or_else(default_home);
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
@@ -184,23 +183,22 @@ fn run(cli: &Cli) -> Result<(), String> {
     let session = Session::connect(addr, params, expected, secret)
         .map_err(|e| format!("connect/authenticate: {e}"))?;
 
+    session
+        .wait_ready(0, 0, 0, Duration::from_secs(30))
+        .map_err(|e| e.to_string())?;
     let started = std::time::Instant::now();
-    let mut last = session.stats();
     while started.elapsed() < Duration::from_secs(cli.seconds) {
-        last = session.stats();
-        if let Some(error) = &last.error {
-            session.stop();
-            return Err(error.clone());
-        }
-        if last.transcript_verified && last.media.connection_state == "Connected" {
+        let last = session.stats();
+        if last.error.is_some()
+            || last.media.error.is_some()
+            || last.media.failed
+            || last.state == "stopped"
+        {
             break;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    // Keep media flowing for the requested observation window.
-    let remaining = Duration::from_secs(cli.seconds).saturating_sub(started.elapsed());
-    std::thread::sleep(remaining);
-    last = session.stats();
+    let last = session.stats();
     if cli.json {
         println!(
             "RESULT {}",
@@ -222,7 +220,7 @@ fn run(cli: &Cli) -> Result<(), String> {
     if last.media.failed {
         return Err("media pipeline failed".into());
     }
-    if last.media.connection_state != "Connected" {
+    if last.state == "stopped" || last.media.connection_state != "Connected" {
         return Err(format!(
             "media never connected (state={}, ice={})",
             last.media.connection_state, last.media.ice_connection_state

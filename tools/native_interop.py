@@ -24,14 +24,26 @@ SEND = os.path.join(BIN, "ncast-send")
 
 
 class Proc:
-    def __init__(self, name, args):
+    def __init__(self, name, args, token=None):
         self.name = name
         self.lines = queue.Queue()
         self.all = []
         self.proc = subprocess.Popen(
-            args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, bufsize=1
         )
-        threading.Thread(target=self._pump, daemon=True).start()
+        self.stderr = []
+        self.stdout_thread = threading.Thread(target=self._pump, daemon=True)
+        self.stderr_thread = threading.Thread(target=self._pump_stderr, daemon=True)
+        self.stdout_thread.start()
+        self.stderr_thread.start()
+        if token is not None:
+            self.proc.stdin.write(token + "\n")
+        self.proc.stdin.close()
+
+    def _pump_stderr(self):
+        for line in self.proc.stderr:
+            self.stderr.append(line)
 
     def _pump(self):
         for line in self.proc.stdout:
@@ -46,7 +58,7 @@ class Proc:
                 line = self.lines.get(timeout=0.2)
             except queue.Empty:
                 continue
-            print(f"  [{self.name}] {line}")
+            print(f"  [{self.name}] " + ("TOKEN [redacted]" if line.startswith("TOKEN ") else line))
             if line == prefix:
                 return ""
             if line.startswith(prefix + " "):
@@ -65,8 +77,9 @@ class Proc:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             code = self.proc.wait()
-        stderr = self.proc.stderr.read()
-        return code, stderr
+        self.stdout_thread.join()
+        self.stderr_thread.join()
+        return code, "".join(self.stderr)
 
 
 def tamper_secret(token):
@@ -91,7 +104,8 @@ def receiver_args(codec, home, extra, accept=True):
         "--codec",
         codec,
         "--seconds",
-        "8",
+        "30",
+        "--wait-for-sender-stop",
         "--json",
     ]
     if accept:
@@ -133,18 +147,22 @@ def run_case(name, codec, audio, mode, expect_success, receiver_extra=None):
     else:
         token = receiver.wait_for("TOKEN")
 
+    input_token = None
     if mode == "token":
-        sender_extra = ["--token", token]
+        sender_extra = ["--token-stdin"]
+        input_token = token
     elif mode == "tampered":
-        sender_extra = ["--token", tamper_secret(token)]
+        sender_extra = ["--token-stdin"]
+        input_token = tamper_secret(token)
     elif mode == "untrusted":
         sender_extra = ["--expect", identity]
     elif mode == "wrong-fingerprint":
-        sender_extra = ["--token", token, "--expect", "00" * 32]
+        sender_extra = ["--token-stdin", "--expect", "00" * 32]
+        input_token = token
     else:
         raise RuntimeError(f"unknown mode {mode}")
 
-    sender = Proc("send", sender_args(addr, send_home, codec, audio, sender_extra))
+    sender = Proc("send", sender_args(addr, send_home, codec, audio, sender_extra), token=input_token)
     recv_code, recv_err = receiver.finish()
     send_code, send_err = sender.finish()
     recv_result = receiver.result()

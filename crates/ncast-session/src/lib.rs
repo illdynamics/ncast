@@ -859,9 +859,12 @@ impl Receiver {
             host.to_owned(),
             port,
         );
-        if let Ok(mut slot) = self.pairing.lock() {
-            *slot = Some(secret);
-        }
+        PairingToken::parse(&token.encode())?;
+        let mut slot = self
+            .pairing
+            .lock()
+            .map_err(|_| SessionError::Protocol("pairing state poisoned".into()))?;
+        *slot = Some(secret);
         Ok(token)
     }
 
@@ -919,9 +922,6 @@ impl Receiver {
             handshake,
             Role::Receive,
         )?;
-        if let Ok(mut peer) = session.error.lock() {
-            let _ = peer.take();
-        }
         session.peer.address = addr.to_string();
         Ok(session)
     }
@@ -1198,7 +1198,10 @@ fn client_handshake(
         },
     )?;
 
+    // ServerAuth is sent only after the receiver's explicit consent.
+    stream.set_read_timeout(Some(DEFAULT_CONSENT_TIMEOUT + DEFAULT_HANDSHAKE_TIMEOUT))?;
     let response = read_msg(stream)?;
+    stream.set_read_timeout(Some(DEFAULT_HANDSHAKE_TIMEOUT))?;
     let server_signature = match response {
         WireMsg::ServerAuth { signature } => decode_signature(&signature)?,
         WireMsg::Reject { reason, .. } => {

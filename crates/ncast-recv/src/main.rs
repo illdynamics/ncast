@@ -38,6 +38,9 @@ struct Cli {
     /// Run for this many seconds after the session is established.
     #[arg(long, default_value_t = 20)]
     seconds: u64,
+    /// After minimum decode qualification, wait for the sender's orderly stop.
+    #[arg(long)]
+    wait_for_sender_stop: bool,
     /// Do not require decoded audio (video-only qualification).
     #[arg(long)]
     no_require_audio: bool,
@@ -193,6 +196,25 @@ fn run_listener(cli: &Cli, listen: &str) -> Result<(), String> {
             return Err(format!("media qualification failed: {error}"));
         }
     };
+    if cli.wait_for_sender_stop {
+        let deadline = std::time::Instant::now() + Duration::from_secs(cli.seconds);
+        loop {
+            let snapshot = session.stats();
+            if snapshot.error.is_some() || snapshot.media.failed {
+                print_result(cli, &snapshot);
+                session.stop();
+                return Err("media or signaling failed during observation".into());
+            }
+            if snapshot.state == "stopped" {
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                session.stop();
+                return Err("sender did not stop within observation timeout".into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
     let snapshot = session.stats();
     print_result(cli, &snapshot);
     session.stop();

@@ -1,8 +1,8 @@
-# Release engineering — Ncast v0.2.4
+# Release engineering — Ncast v0.2.5
 
 ## Version source of truth
 
-`./VERSION` is exactly `v0.2.4` (with a trailing newline). `tools/check_version.py`
+`./VERSION` is exactly `v0.2.5` (with a trailing newline). `tools/check_version.py`
 verifies:
 
 - workspace and local `Cargo.lock` package versions,
@@ -14,7 +14,7 @@ verifies:
 - iOS `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`.
 
 Do not downgrade or re-bump during qualification. The current feature branch is
-`cs/v0.2.4-release-fixes`.
+`cs/v0.2.5-full-cast-penguin`.
 
 ## Build and publish workflows
 
@@ -25,16 +25,16 @@ Android**, exposes `workflow_call`, and runs these platform jobs:
 | Job name | Runner | Artifact |
 |---|---|---|
 | `Validate` | ubuntu-latest | version/tag/metadata validation |
-| `iOS` | macos-latest | `ncast-0.2.4-ios-arm64-unsigned.ipa`, `ncast-0.2.4-ios-xcframework.zip` |
-| `macOS arm64 DMG` | macos-latest | `ncast-0.2.4-macos-arm64.dmg` |
-| `macOS x86_64 DMG` | macos-26-intel | `ncast-0.2.4-macos-x86_64.dmg` |
-| `Android APK` | ubuntu-latest | `ncast-0.2.4-android.apk` |
-| `Linux DEB arm64` | ubuntu-24.04-arm | `ncast-0.2.4-linux-deb-arm64.deb` |
-| `Linux DEB x86_64` | ubuntu-latest | `ncast-0.2.4-linux-deb-amd64.deb` |
-| `Linux RPM arm64` | ubuntu-24.04-arm | `ncast-0.2.4-linux-rpm-arm64.rpm` |
-| `Linux RPM x86_64` | ubuntu-latest | `ncast-0.2.4-linux-rpm-x86_64.rpm` |
-| `Nuxel RPM arm64` | ubuntu-24.04-arm | `ncast-0.2.4-nuxel-arm64.rpm` |
-| `Windows EXE x86_64` | windows-latest | `ncast-0.2.4-windows-x86_64-setup.exe` |
+| `iOS` | macos-latest | `ncast-0.2.5-ios-arm64-unsigned.ipa`, `ncast-0.2.5-ios-xcframework.zip` |
+| `macOS arm64 DMG` | macos-latest | `ncast-0.2.5-macos-arm64.dmg` |
+| `macOS x86_64 DMG` | macos-26-intel | `ncast-0.2.5-macos-x86_64.dmg` |
+| `Android APK` | ubuntu-latest | `ncast-0.2.5-android.apk` |
+| `Linux DEB arm64` | ubuntu-24.04-arm | `ncast-0.2.5-linux-deb-arm64.deb` |
+| `Linux DEB x86_64` | ubuntu-latest | `ncast-0.2.5-linux-deb-amd64.deb` |
+| `Linux RPM arm64` | ubuntu-24.04-arm | `ncast-0.2.5-linux-rpm-arm64.rpm` |
+| `Linux RPM x86_64` | ubuntu-latest | `ncast-0.2.5-linux-rpm-x86_64.rpm` |
+| `Nuxel RPM arm64` | ubuntu-24.04-arm | `ncast-0.2.5-nuxel-arm64.rpm` |
+| `Windows EXE x86_64` | windows-latest | `ncast-0.2.5-windows-x86_64-setup.exe` |
 | `Verify release artifacts` | ubuntu-latest | `SHA256SUMS`, `release-manifest.json` |
 
 `.github/workflows/release.yml` is the tag/dispatch entry point. It calls
@@ -56,7 +56,7 @@ verification still run.
 
 1. All mandatory software gates pass on the exact commit.
 2. Push the feature branch and merge the PR after all required checks pass.
-3. Create an annotated `v0.2.4` tag on the merged `main` commit. Do not
+3. Create an annotated `v0.2.5` tag on the merged `main` commit. Do not
    overwrite an existing tag.
 4. Push the tag. `release.yml` calls `release-build.yml`, which validates the
    tag, `main` ancestry, version and exact checkout SHA before building.
@@ -77,17 +77,17 @@ evaluation valid and prevents branch preflight from holding a write token.
 ## Expected assets
 
 ```
-ncast-0.2.4-linux-rpm-x86_64.rpm
-ncast-0.2.4-linux-rpm-arm64.rpm
-ncast-0.2.4-nuxel-arm64.rpm
-ncast-0.2.4-linux-deb-amd64.deb
-ncast-0.2.4-linux-deb-arm64.deb
-ncast-0.2.4-windows-x86_64-setup.exe
-ncast-0.2.4-macos-arm64.dmg
-ncast-0.2.4-macos-x86_64.dmg
-ncast-0.2.4-android.apk
-ncast-0.2.4-ios-arm64-unsigned.ipa
-ncast-0.2.4-ios-xcframework.zip
+ncast-0.2.5-linux-rpm-x86_64.rpm
+ncast-0.2.5-linux-rpm-arm64.rpm
+ncast-0.2.5-nuxel-arm64.rpm
+ncast-0.2.5-linux-deb-amd64.deb
+ncast-0.2.5-linux-deb-arm64.deb
+ncast-0.2.5-windows-x86_64-setup.exe
+ncast-0.2.5-macos-arm64.dmg
+ncast-0.2.5-macos-x86_64.dmg
+ncast-0.2.5-android.apk
+ncast-0.2.5-ios-arm64-unsigned.ipa
+ncast-0.2.5-ios-xcframework.zip
 SHA256SUMS
 release-manifest.json
 sbom.json

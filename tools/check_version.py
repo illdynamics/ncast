@@ -45,9 +45,16 @@ def main() -> int:
     for name, dep in workspace["dependencies"].items():
         if name.startswith("ncast-") and dep.get("version") != semver:
             fail(f"workspace dependency {name} has wrong version")
+    expected_packages = set()
+    for member in workspace["members"]:
+        package = tomllib.loads(read(ROOT / member / "Cargo.toml"))["package"]
+        version = package.get("version")
+        if version != {"workspace": True} and version != semver:
+            fail(f"{member} package version does not match VERSION")
+        expected_packages.add(package["name"])
     lock = tomllib.loads(read(ROOT / "Cargo.lock"))
     local = [p for p in lock["package"] if p["name"].startswith("ncast-") and "source" not in p]
-    if not local or any(p["version"] != semver for p in local):
+    if {p["name"] for p in local} != expected_packages or any(p["version"] != semver for p in local):
         fail("local Cargo.lock package versions differ from VERSION")
 
     # RPM specs (Fedora/Linux + Nuxel).
