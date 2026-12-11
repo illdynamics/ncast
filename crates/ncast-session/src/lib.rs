@@ -1354,8 +1354,19 @@ mod tests {
         ))
     }
 
+    /// GStreamer `webrtcbin` + libnice hold process-global state that cannot
+    /// host two independent DTLS-SRTP sessions concurrently within one test
+    /// process. Running these media tests in parallel intermittently produces
+    /// an ICE "Bad file descriptor" timeout. Serialize them through a global
+    /// mutex so `cargo test` can still run the rest of the suite in parallel.
+    static MEDIA_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    fn serialize_media_test() -> std::sync::MutexGuard<'static, ()> {
+        MEDIA_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn authenticated_session_decodes_real_media() {
+        let _media_guard = serialize_media_test();
         ncast_media::init().unwrap();
         let receiver_home = temp_home("recv");
         let sender_home = temp_home("send");
@@ -1407,6 +1418,7 @@ mod tests {
 
     #[test]
     fn app_sink_delivers_decoded_rgba_frames() {
+        let _media_guard = serialize_media_test();
         ncast_media::init().unwrap();
         let receiver_home = temp_home("recv-app");
         let sender_home = temp_home("send-app");
