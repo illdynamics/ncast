@@ -91,6 +91,11 @@ else
 fi
 
 mkdir -p "$CONTENTS/Frameworks" "$CONTENTS/Resources/gstreamer-1.0"
+if [ "$GSTREAMER_FRAMEWORK" -eq 1 ]; then
+  # Preseed the bundle with the universal core libraries. Their install names
+  # are @rpath/..., so the rpaths added below resolve directly to this folder.
+  cp -Lf "$GST_LIB_DIR"/*.dylib "$CONTENTS/Frameworks/" 2>/dev/null || true
+fi
 COPIED=0
 for d in "${PLUGIN_DIRS[@]}"; do
   if [ -d "$d" ]; then
@@ -200,6 +205,35 @@ for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
   dedupe_rpaths "$plugin"
 done
 dedupe_rpaths "$CONTENTS/Resources/gst-plugin-scanner"
+
+# The official GStreamer framework uses @rpath install names. dylibbundler
+# copies those libraries into Contents/Frameworks but does not add an LC_RPATH
+# to the consuming Mach-O files, which makes dyld fail with
+# "Library not loaded: @rpath/libgio-2.0.0.dylib ... no LC_RPATH's found".
+add_rpath_if_missing() {
+  local file="$1" path="$2"
+  if otool -l "$file" 2>/dev/null |
+    awk '/LC_RPATH/{getline; getline; sub(/^ *path /,""); sub(/ \(offset.*/,""); print}' |
+    grep -Fqx "$path"; then
+    return 0
+  fi
+  install_name_tool -add_rpath "$path" "$file" >/dev/null 2>&1 || true
+}
+
+for binary in "$CONTENTS/MacOS/"*; do
+  add_rpath_if_missing "$binary" "@executable_path/../Frameworks"
+done
+for library in "$CONTENTS/Frameworks/"*.dylib; do
+  [ -e "$library" ] || continue
+  add_rpath_if_missing "$library" "@loader_path"
+done
+for plugin in "$CONTENTS/Resources/gstreamer-1.0/"*.dylib; do
+  [ -e "$plugin" ] || continue
+  add_rpath_if_missing "$plugin" "@loader_path/../../Frameworks"
+  add_rpath_if_missing "$plugin" "@executable_path/../Frameworks"
+done
+add_rpath_if_missing "$CONTENTS/Resources/gst-plugin-scanner" "@loader_path/../Frameworks"
+add_rpath_if_missing "$CONTENTS/Resources/gst-plugin-scanner" "@executable_path/../Frameworks"
 
 # Normalize each plugin's install name. dylibbundler rewrites dependencies but
 # leaves the target plugin's own LC_ID_DYLIB pointing at the Homebrew plugin
