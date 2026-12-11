@@ -14,8 +14,7 @@ on:
       - 'android/**'
       - 'packaging/**'
       - '.github/workflows/**'
-      - 'tools/check_version.py'
-      - 'tools/release_manifest.py'
+      - 'tools/**'
 permissions:
   contents: read
 concurrency:
