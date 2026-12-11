@@ -1,0 +1,64 @@
+name: Ncast Debian/Ubuntu build
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debian-amd64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian amd64 package in Debian trixie container
+        run: |
+          mkdir -p dist
+          docker run --rm -v "$PWD":/src -w /src \
+            -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            -e CARGO_TARGET_DIR=/tmp/ncast-target \
+            rust:1-trixie bash -c '
+            set -euo pipefail
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              git pkg-config build-essential dpkg-dev \
+              libglib2.0-dev libgstreamer1.0-dev \
+              libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+              libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev \
+              libxkbcommon-dev libwayland-dev \
+              libgl1-mesa-dev libegl1-mesa-dev
+            packaging/debian/build-deb.sh amd64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-debian-amd64-deb
+          path: dist/ncast-*-debian-amd64.deb
+          if-no-files-found: error
+
+  debian-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian arm64 package in Debian trixie container
+        run: |
+          mkdir -p dist
+          docker run --rm -v "$PWD":/src -w /src \
+            -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            -e CARGO_TARGET_DIR=/tmp/ncast-target \
+            rust:1-trixie bash -c '
+            set -euo pipefail
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              git pkg-config build-essential dpkg-dev \
+              libglib2.0-dev libgstreamer1.0-dev \
+              libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+              libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev \
+              libxkbcommon-dev libwayland-dev \
+              libgl1-mesa-dev libegl1-mesa-dev
+            packaging/debian/build-deb.sh arm64
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncast-debian-arm64-deb
+          path: dist/ncast-*-debian-arm64.deb
+          if-no-files-found: error

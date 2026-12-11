@@ -1,4 +1,4 @@
-# Owner Test Guide — Ncast v0.2.1
+# Owner Test Guide — Ncast v0.2.3
 
 This is the physical acceptance guide. Only tests you can actually observe should
 be marked `PHYSICAL_PASS`. Automated media/decode evidence already exists for
@@ -17,7 +17,7 @@ the receiver's IPv4/IPv6/hostname and port (default `47878`).
 ### Fedora x86_64
 
 ```sh
-sudo dnf install ./ncast-0.2.1-fedora-x86_64.rpm
+sudo dnf install ./ncast-0.2.3-fedora-x86_64.rpm
 ncast-recv --selftest --codec vp8 --timeout 40
 ncast-recv --selftest --codec h264 --timeout 40
 ```
@@ -28,14 +28,29 @@ audio buffers.
 ### Fedora aarch64
 
 ```sh
-sudo dnf install ./ncast-0.2.1-fedora-aarch64.rpm
+sudo dnf install ./ncast-0.2.3-fedora-aarch64.rpm
+ncast-recv --selftest --codec vp8 --timeout 40
+```
+
+### Debian / Ubuntu amd64
+
+```sh
+sudo apt install ./ncast-0.2.3-debian-amd64.deb
+ncast-recv --selftest --codec vp8 --timeout 40
+ncast-recv --selftest --codec h264 --timeout 40
+```
+
+### Debian / Ubuntu arm64
+
+```sh
+sudo apt install ./ncast-0.2.3-debian-arm64.deb
 ncast-recv --selftest --codec vp8 --timeout 40
 ```
 
 ### Nuxel ARM64
 
 ```sh
-sudo rpm -Uvh ./ncast-0.2.1-nuxel-aarch64.rpm
+sudo rpm -Uvh ./ncast-0.2.3-nuxel-aarch64.rpm
 ncast-recv --selftest --codec vp8 --timeout 40
 ```
 
@@ -44,7 +59,7 @@ packages or record a blocker.
 
 ### Windows x86_64
 
-Run `ncast-0.2.1-windows-x86_64-setup.exe`, launch Ncast, and confirm the app
+Run `ncast-0.2.3-windows-x86_64-setup.exe`, launch Ncast, and confirm the app
 starts. The installer bundles GStreamer.
 
 ### macOS
@@ -151,6 +166,7 @@ Rollback:
 
 ```sh
 sudo dnf remove ncast          # Fedora
+sudo apt remove ncast          # Debian/Ubuntu
 # Windows: Apps → Ncast → Uninstall
 # macOS: move Ncast.app to Trash
 ```

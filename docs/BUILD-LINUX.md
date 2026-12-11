@@ -1,4 +1,4 @@
-# Build — Fedora Linux (x86_64 / aarch64)
+# Build — Linux (Fedora and Debian/Ubuntu, x86_64 / aarch64)
 
 ## Dependencies (Fedora)
 
@@ -28,6 +28,27 @@ python3 tools/native_interop.py
 `tools/native_interop.py` uses `target/debug` by default. Build debug binaries or
 set `NCAST_BIN_DIR=target/release`.
 
+## Debian / Ubuntu packages
+
+Build inside a Debian 13+ or Ubuntu 25.10+ userspace with GStreamer 1.26+
+(CI uses the `rust:1-trixie` container):
+
+```sh
+sudo apt install git pkg-config build-essential dpkg-dev \
+  libglib2.0-dev libgstreamer1.0-dev \
+  libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+  libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev \
+  libxkbcommon-dev libwayland-dev \
+  libgl1-mesa-dev libegl1-mesa-dev
+packaging/debian/build-deb.sh amd64
+# or on ARM64:
+packaging/debian/build-deb.sh arm64
+```
+
+The script builds the complete desktop/native binary set and writes
+`dist/ncast-0.2.3-debian-<arch>.deb`. The resulting package can be inspected
+with `dpkg-deb -I` / `dpkg-deb -c` and installed with `sudo apt install ./…`.
+
 ## RPM
 
 ```sh
@@ -38,7 +59,7 @@ packaging/fedora/build-rpm.sh aarch64
 
 The script archives the committed tree, builds in `rpmbuild`, selects the newly
 built main package, and writes
-`dist/ncast-0.2.1-fedora-<arch>.rpm`.
+`dist/ncast-0.2.3-fedora-<arch>.rpm`.
 
 ## Screen capture
 

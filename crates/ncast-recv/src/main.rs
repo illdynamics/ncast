@@ -90,6 +90,7 @@ fn default_home() -> PathBuf {
 }
 
 fn main() {
+    ncast_media::prepare_bundled_runtime();
     let cli = Cli::parse();
     if cli.selftest {
         run_selftest(&cli);

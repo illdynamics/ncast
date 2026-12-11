@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cs/ncast-first-cast-v0.2.0
+      - cs/v0.2.3-add-debian-release
     paths:
       - VERSION
       - Cargo.toml
@@ -27,6 +28,9 @@ jobs:
   nuxel:
     needs: qualification
     uses: ./.github/workflows/build-nuxel.yml
+  debian:
+    needs: qualification
+    uses: ./.github/workflows/build-debian.yml
   windows:
     needs: qualification
     uses: ./.github/workflows/build-windows.yml
@@ -37,7 +41,7 @@ jobs:
     needs: qualification
     uses: ./.github/workflows/build-android.yml
   verify:
-    needs: [fedora, nuxel, windows, macos, android]
+    needs: [fedora, nuxel, debian, windows, macos, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

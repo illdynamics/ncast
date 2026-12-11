@@ -1,6 +1,6 @@
 # Ncast Documentation
 
-Central technical and operational reference for **Ncast v0.2.1** (first-cast
+Central technical and operational reference for **Ncast v0.2.3** (first-cast
 beta). This revision reflects measured results, not planned functionality.
 Unqualified areas are labelled explicitly.
 
@@ -149,6 +149,17 @@ python3 tools/native_interop.py
 The interop harness starts two independent processes and exercises VP8+Opus,
 H.264+Opus, video-only, wrong pairing secret, untrusted identity, wrong
 fingerprint and consent denial.
+
+Package gates:
+
+```sh
+packaging/fedora/build-rpm.sh x86_64
+packaging/debian/build-deb.sh amd64
+```
+
+The Debian script builds the same native binary set in a Debian/Ubuntu
+userspace and writes `dist/ncast-<version>-debian-<arch>.deb` for amd64 and
+arm64.
 
 ## Known gaps
 

@@ -12,6 +12,8 @@ EXPECTED = [
     ("rpm", "fedora-x86_64"),
     ("rpm", "fedora-aarch64"),
     ("rpm", "nuxel-aarch64"),
+    ("deb", "debian-amd64"),
+    ("deb", "debian-arm64"),
     ("exe", "windows-x86_64-setup"),
     ("dmg", "macos-arm64"),
     ("dmg", "macos-x86_64"),
@@ -37,7 +39,7 @@ def main() -> int:
     missing = []
     entries = []
     for kind, suffix in EXPECTED:
-        ext = {"rpm": "rpm", "exe": "exe", "dmg": "dmg", "apk": "apk"}[kind]
+        ext = {"rpm": "rpm", "deb": "deb", "exe": "exe", "dmg": "dmg", "apk": "apk"}[kind]
         name = f"ncast-{tag}-{suffix}.{ext}"
         path = artifact_dir / name
         if not path.exists() or path.stat().st_size == 0:

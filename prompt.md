@@ -1,5 +1,8 @@
 # OPERATION PENGUIN FIRST CAST — v0.2.1 FINAL BETA
 
+
+> **Historical brief.** This was the v0.2.1 mission. The current release is **v0.2.3**; use the current release-engineering documentation.
+
 Repository: https://github.com/illdynamics/ncast
 
 Feature branch: `cs/ncast-first-cast-v0.2.0`

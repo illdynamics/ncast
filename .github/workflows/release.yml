@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.1)'
+        description: 'Release tag (e.g. v0.2.3)'
         required: true
-        default: 'v0.2.1'
+        default: 'v0.2.3'
 permissions:
   contents: read
 
@@ -52,6 +52,10 @@ jobs:
     needs: qualification
     uses: ./.github/workflows/build-nuxel.yml
 
+  debian:
+    needs: qualification
+    uses: ./.github/workflows/build-debian.yml
+
   windows:
     needs: qualification
     uses: ./.github/workflows/build-windows.yml
@@ -65,7 +69,7 @@ jobs:
     uses: ./.github/workflows/build-android.yml
 
   publish:
-    needs: [fedora, nuxel, windows, macos, android]
+    needs: [fedora, nuxel, debian, windows, macos, android]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -84,24 +88,24 @@ jobs:
         run: python3 tools/release_manifest.py "$(cat VERSION)" dist
       - name: Generate SBOM
         run: python3 tools/gen_sbom.py
-      - name: Stage draft prerelease and upload
+      - name: Stage draft release and upload
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           V="$(cat VERSION)"
           if gh release view "$V" --json isDraft,isPrerelease > release-state.json 2>/dev/null; then
-            test "$(jq -r '.isDraft and .isPrerelease' release-state.json)" = true || {
+            test "$(jq -r '.isDraft' release-state.json)" = true || {
               echo "Refusing to overwrite an existing published release" >&2
               exit 1
             }
           else
-            gh release create "$V" --verify-tag --draft --prerelease \
-              --title "Ncast $V — First Cast Beta" \
-              --notes "Owner-test beta. See docs/INSTALLATION.md and docs/RELEASE-ENGINEERING.md for qualification and signing limitations."
+            gh release create "$V" --verify-tag --draft \
+              --title "Ncast $V" \
+              --notes "Verified $V release with Fedora, Debian/Ubuntu, Nuxel, Windows, macOS and Android artifacts. See docs/INSTALLATION.md and docs/RELEASE-ENGINEERING.md for qualification and signing limitations."
           fi
           gh release upload "$V" --clobber \
-            dist/*.rpm dist/*.exe dist/*.dmg dist/*.apk \
+            dist/*.rpm dist/*.deb dist/*.exe dist/*.dmg dist/*.apk \
             dist/SHA256SUMS dist/release-manifest.json dist/sbom.json
       - name: Verify uploaded bytes before publication
         env:
@@ -111,16 +115,16 @@ jobs:
           V="$(cat VERSION)"
           mkdir -p verified-release
           gh release download "$V" --pattern '*' --dir verified-release
-          for f in dist/*.rpm dist/*.exe dist/*.dmg dist/*.apk dist/SHA256SUMS dist/release-manifest.json dist/sbom.json; do
+          for f in dist/*.rpm dist/*.deb dist/*.exe dist/*.dmg dist/*.apk dist/SHA256SUMS dist/release-manifest.json dist/sbom.json; do
             cmp "$f" "verified-release/$(basename "$f")"
           done
           (cd verified-release && sha256sum --strict -c SHA256SUMS)
-      - name: Publish verified prerelease
+      - name: Publish verified latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           V="$(cat VERSION)"
-          gh release edit "$V" --draft=false --prerelease
-          test "$(gh release view "$V" --json isDraft,isPrerelease --jq '(.isDraft | not) and .isPrerelease')" = true
+          gh release edit "$V" --draft=false --latest --prerelease=false
+          test "$(gh release view "$V" --json isDraft,isPrerelease,isLatest --jq '(.isDraft | not) and (.isPrerelease | not) and .isLatest')" = true
           gh release view "$V" --json assets --jq '.assets[].name'

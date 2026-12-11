@@ -1,5 +1,8 @@
 # First-Cast Audit — v0.2.1
 
+> **Historical record.** This document describes the v0.2.1 candidate. The current release is **v0.2.3**; see [README.md](../README.md) and [STATUS.md](STATUS.md) for current status.
+
+
 Date: 2026-12-11. Branch: `cs/ncast-first-cast-v0.2.0`. Audited commits: the
 v0.2.1 candidate plus the first-cast implementation commits.
 

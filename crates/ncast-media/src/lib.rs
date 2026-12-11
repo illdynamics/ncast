@@ -44,6 +44,63 @@ pub fn init() -> Result<()> {
     Ok(())
 }
 
+/// Point GStreamer at the runtime bundled next to the executable.
+///
+/// The desktop installers place the plugin set under `lib/gstreamer-1.0` on
+/// Windows and under `Ncast.app/Contents/Resources/gstreamer-1.0` on macOS.
+/// Both the GUI and the command-line tools share this helper so a packaged
+/// `ncast-recv --selftest` behaves exactly like the GUI.
+pub fn prepare_bundled_runtime() {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let plugins = dir.join("lib").join("gstreamer-1.0");
+                if plugins.is_dir() {
+                    std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                }
+                let scanner = dir.join("gst-plugin-scanner.exe");
+                if scanner.is_file() {
+                    std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+                }
+                let mut paths = vec![dir.to_path_buf()];
+                if let Some(old) = std::env::var_os("PATH") {
+                    paths.extend(std::env::split_paths(&old));
+                }
+                if let Ok(joined) = std::env::join_paths(paths) {
+                    std::env::set_var("PATH", joined);
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            // Contents/MacOS/<binary> -> Contents
+            if let Some(contents) = exe.parent().and_then(|p| p.parent()) {
+                let plugins = contents.join("Resources").join("gstreamer-1.0");
+                if plugins.is_dir() {
+                    std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                }
+                let scanner = contents.join("Resources").join("gst-plugin-scanner");
+                if scanner.is_file() {
+                    std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+                }
+                let frameworks = contents.join("Frameworks");
+                if frameworks.is_dir() {
+                    let mut paths = vec![frameworks];
+                    if let Some(old) = std::env::var_os("DYLD_FALLBACK_LIBRARY_PATH") {
+                        paths.extend(std::env::split_paths(&old));
+                    }
+                    if let Ok(joined) = std::env::join_paths(paths) {
+                        std::env::set_var("DYLD_FALLBACK_LIBRARY_PATH", joined);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VideoCodec {
     Vp8,

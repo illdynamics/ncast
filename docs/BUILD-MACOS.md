@@ -4,14 +4,13 @@
 
 - Rust stable with the target architecture.
 - Homebrew packages:
-  `gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav pkg-config dylibbundler`.
+  `gstreamer libnice pkg-config dylibbundler`.
 
 ## Build
 
 ```sh
 rustup target add aarch64-apple-darwin   # Apple Silicon
 rustup target add x86_64-apple-darwin    # Intel
-cargo build --release --locked -p ncast-app --target aarch64-apple-darwin
 packaging/macos/build-dmg.sh arm64
 ```
 
@@ -22,15 +21,19 @@ a matching architecture because the GStreamer dylibs are architecture-specific.
 
 `build-dmg.sh`:
 
-1. Builds `Ncast.app`.
+1. Builds `Ncast.app` with the GUI, sender, receiver, daemon and control CLI.
 2. Copies GStreamer plugin dylibs into `Contents/Resources/gstreamer-1.0`.
-3. Copies `gst-plugin-scanner`.
-4. Runs `dylibbundler` on the executable and plugins, placing dependencies in
-   `Contents/Frameworks`.
-5. Ad-hoc signs the bundle (or uses `MACOS_SIGNING_IDENTITY` when supplied).
-6. Creates the DMG.
+3. Copies `gst-plugin-scanner` and verifies that WebRTC, VP8, Opus and an H.264
+   encoder plugin are present.
+4. Runs `dylibbundler` on every executable, plugin and the scanner, placing
+   dependencies in `Contents/Frameworks`.
+5. Removes duplicate `LC_RPATH` entries and normalizes plugin install names.
+6. Ad-hoc signs the bundle (or uses `MACOS_SIGNING_IDENTITY` when supplied).
+7. Runs the packaged VP8 and H.264 self-tests.
+8. Creates the DMG.
 
-The app sets `GST_PLUGIN_PATH` and `GST_PLUGIN_SCANNER` relative to the bundle.
+The GUI and CLI tools set `GST_PLUGIN_PATH` and `GST_PLUGIN_SCANNER` relative to
+the bundle before initializing GStreamer.
 
 ## Permissions
 

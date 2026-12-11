@@ -1,4 +1,4 @@
-# Interoperability matrix — v0.2.1
+# Interoperability matrix — v0.2.3
 
 This matrix separates implemented software paths from physical qualification.
 A blank or owner-test cell is not a software pass.
@@ -9,6 +9,8 @@ A blank or owner-test cell is not a software pass.
 | Fedora → Fedora (video only) | PASS | VP8 | none | RPM | `tools/native_interop.py` |
 | Fedora → Fedora (GUI) | PASS | Decoded RGBA in GUI | system sink | RPM | AppSink test + GUI wiring |
 | Fedora aarch64 → Fedora aarch64 | same code path | same engine | same engine | CI RPM | NEEDS_OWNER_TEST |
+| Debian/Ubuntu amd64 → Debian/Ubuntu amd64 | same code path | same engine | same engine | CI DEB | NEEDS_OWNER_TEST |
+| Debian/Ubuntu arm64 → Debian/Ubuntu arm64 | same code path | same engine | same engine | CI DEB | NEEDS_OWNER_TEST |
 | Nuxel ARM64 → Nuxel/Fedora | same code path | same engine | same engine | CI RPM | NEEDS_OWNER_TEST |
 | Windows x86_64 → Fedora | same engine; D3D capture | VP8/H.264 | WASAPI | EXE bundle | NEEDS_OWNER_TEST |
 | macOS ARM64 / Intel → Fedora | same engine; ScreenCaptureKit | VP8/H.264 | OS audio | DMG bundle | NEEDS_OWNER_TEST |

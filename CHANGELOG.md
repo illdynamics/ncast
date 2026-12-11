@@ -2,6 +2,41 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## v0.2.3 (2026-12-11) — Debian/Ubuntu release
+
+### Linux packaging
+- Add a complete Debian/Ubuntu `.deb` build for amd64 and arm64, producing
+  `ncast-0.2.3-debian-amd64.deb` and `ncast-0.2.3-debian-arm64.deb`.
+- Ship the full native binary set in the `.deb`: `ncast-app`, `ncastd`,
+  `ncastctl`, `ncast-send` and `ncast-recv`, plus desktop entry, AppStream
+  metadata, icons and Debian copyright metadata.
+- Add Debian runtime dependencies for GStreamer WebRTC, VP8/Opus, H.264,
+  PipeWire and the GUI toolkit stack.
+- Add `build-debian.yml` CI jobs on native amd64 and arm64 runners using the
+  Debian bookworm container, and wire Debian packages into package preflight,
+  release manifest generation and release publication.
+
+### Runtime and packaging hardening
+- Add a shared bundled-runtime initializer so `ncast-recv` and `ncast-send`
+  locate the packaged GStreamer plugins and scanner exactly like the GUI.
+- Bundle all native CLI tools in the macOS app and normalize duplicate
+  `LC_RPATH` entries on bundled Mach-O files, which dyld otherwise rejects.
+- Run packaged VP8 and H.264 self-tests inside the macOS bundle before creating
+  the DMG.
+
+### Release automation
+- The release workflow now publishes a verified, non-prerelease release and
+  marks it **Latest**; it verifies every uploaded byte and `SHA256SUMS` before
+  publication.
+- Publish twelve release assets across Fedora, Debian/Ubuntu, Nuxel, Windows,
+  macOS and Android.
+
+### Version bump
+- Bump the authoritative version and every platform metadata representation to
+  `v0.2.3`, including the Rust workspace/lockfile, RPM specs, AppStream,
+  macOS bundle, Windows installer, Android `versionName`/`versionCode` and all
+  current documentation.
+
 ## v0.2.1 (2026-12-11) — first-cast beta
 
 ### Real native media

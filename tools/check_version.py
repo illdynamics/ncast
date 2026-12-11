@@ -59,6 +59,26 @@ def main() -> int:
         if not m or m.group(1) != semver:
             fail(f"{spec} Version is {m.group(1) if m else 'missing'}, expected {semver}")
 
+    # Debian/Ubuntu control template.
+    deb_control = ROOT / "packaging/debian/control.in"
+    if not deb_control.exists():
+        fail("missing packaging/debian/control.in")
+    m = re.search(r'^Version:\s*(\S+)', read(deb_control), flags=re.MULTILINE)
+    if not m or m.group(1) != "@VERSION@":
+        fail("packaging/debian/control.in must use Version: @VERSION@")
+
+    # AppStream metadata release versions.
+    for meta in [
+        "packaging/fedora/org.ncast.Ncast.metainfo.xml",
+        "packaging/nuxel/org.ncast.Ncast.metainfo.xml",
+        "packaging/debian/org.ncast.Ncast.metainfo.xml",
+    ]:
+        meta_path = ROOT / meta
+        if not meta_path.exists():
+            fail(f"missing {meta}")
+        if f'<release version="{semver}"' not in read(meta_path):
+            fail(f"{meta} does not list release {semver}")
+
     # macOS bundle.
     plist = ROOT / "packaging/macos/Info.plist"
     if not plist.exists():

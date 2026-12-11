@@ -1,4 +1,4 @@
-# Verification status — v0.2.1 first-cast beta
+# Verification status — v0.2.3 first-cast beta
 
 Date: 2026-12-11. Environment: Fedora 43 x86_64, Rust 1.100.1, GStreamer
 1.26.11 with `webrtcbin`, libnice and OpenH264, Python 3.11, no display server,
@@ -18,6 +18,7 @@ proof of casting.
 | `ncast-recv --selftest --codec h264` | PASS: 100 video buffers, 99 changed, 160+ audio buffers |
 | `python3 tools/native_interop.py` | PASS: 3 positive and 4 negative independent-process cases |
 | Fedora x86_64 RPM build | PASS |
+| Debian amd64 `.deb` build | PASS (Debian trixie container; extracted VP8 and H.264 self-tests) |
 | Packaged `ncast-recv --selftest --codec vp8` | PASS from extracted RPM |
 | Python conformance / TCP reference | PASS (pre-existing vector suite) |
 | Browser WebRTC lab | PASS (same-browser lab; not the production receiver) |
@@ -40,10 +41,18 @@ single-use pairing token.
 
 ## Package evidence
 
-- `ncast-0.2.1-fedora-x86_64.rpm` built locally and extracted. It contains
+- `ncast-0.2.3-fedora-x86_64.rpm` built locally and extracted. It contains
   `ncast-app`, `ncastd`, `ncastctl`, `ncast-recv` and `ncast-send`.
 - The extracted `ncast-recv --selftest --codec vp8` decoded 100 changed frames
   and 161 audio buffers.
+- `ncast-0.2.3-debian-amd64.deb` is built in a Debian trixie container. It
+  contains `ncast-app`, `ncastd`, `ncastctl`, `ncast-recv` and `ncast-send`.
+- The extracted Debian package passed `ncast-recv --selftest --codec vp8` and
+  `--codec h264` in a clean Debian trixie runtime (`100` video buffers, changing
+  frames and audio buffers in both cases).
+- The Debian package requires `gstreamer1.0-plugins-base`,
+  `gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`,
+  `gstreamer1.0-libav`, `gstreamer1.0-nice` and `gstreamer1.0-pipewire`.
 - RPM requires `gstreamer1`, `gstreamer1-plugins-base`,
   `gstreamer1-plugins-good`, `gstreamer1-plugins-bad-free`,
   `gstreamer1-plugin-openh264`, `libnice-gstreamer1` and `pipewire-gstreamer`.

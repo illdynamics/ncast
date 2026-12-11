@@ -84,6 +84,7 @@ fn default_home() -> PathBuf {
 }
 
 fn main() {
+    ncast_media::prepare_bundled_runtime();
     let cli = Cli::parse();
     if let Err(error) = run(&cli) {
         eprintln!("ncast-send: {error}");
