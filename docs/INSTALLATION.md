@@ -1,8 +1,9 @@
 # Installation — Ncast v0.2.4
 
-All release artifacts are published from the combined
-**Build Ncast — Linux, Windows, macOS, iOS and Android** workflow. Every
-download is covered by `SHA256SUMS` and `release-manifest.json`.
+All release artifacts are built by the reusable
+**Build Ncast — Linux, Windows, macOS, iOS and Android** workflow
+(`release-build.yml`) and published from the tag-only `release.yml` workflow.
+Every download is covered by `SHA256SUMS` and `release-manifest.json`.
 
 ## Requirements
 

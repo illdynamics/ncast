@@ -85,7 +85,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release.yml') }}
+          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release-build.yml') }}
           restore-keys: |
             brew-${{ runner.os }}-${{ runner.arch }}-
       - name: Install GStreamer and bundling tools
@@ -126,7 +126,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release.yml') }}
+          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/release-build.yml') }}
           restore-keys: |
             brew-${{ runner.os }}-${{ runner.arch }}-
       - name: Install GStreamer and bundling tools

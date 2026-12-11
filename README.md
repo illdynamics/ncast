@@ -73,7 +73,7 @@ service.
 for every package. Android/iOS media, and physical Windows/macOS/Nuxel
 qualification, are still incomplete.
 
-The release workflow `Build Ncast — Linux, Windows, macOS, iOS and Android` builds and verifies all targets in one run: Linux RPM x86_64/arm64, Linux DEB x86_64/arm64, Nuxel RPM arm64, Windows EXE x86_64, macOS arm64/x86_64 DMG, Android APK and iOS IPA/XCFramework.
+The reusable build workflow **Build Ncast — Linux, Windows, macOS, iOS and Android** (`release-build.yml`) builds and verifies all targets in one run: Linux RPM x86_64/arm64, Linux DEB x86_64/arm64, Nuxel RPM arm64, Windows EXE x86_64, macOS arm64/x86_64 DMG, Android APK and iOS IPA/XCFramework. The tag-only `release.yml` workflow reuses that build and publishes the verified assets.
 
 ## Install (v0.2.4 release artifacts)
 

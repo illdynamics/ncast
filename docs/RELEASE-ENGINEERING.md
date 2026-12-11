@@ -16,11 +16,11 @@ verifies:
 Do not downgrade or re-bump during qualification. The current feature branch is
 `cs/v0.2.4-release-fixes`.
 
-## Combined release workflow
+## Build and publish workflows
 
-`.github/workflows/release.yml` is the single source of truth for release
-builds. It is named **Build Ncast — Linux, Windows, macOS, iOS and Android** and
-runs these platform jobs:
+`.github/workflows/release-build.yml` is the reusable, read-only source of truth
+for release builds. It is named **Build Ncast — Linux, Windows, macOS, iOS and
+Android**, exposes `workflow_call`, and runs these platform jobs:
 
 | Job name | Runner | Artifact |
 |---|---|---|
@@ -36,15 +36,21 @@ runs these platform jobs:
 | `Nuxel RPM arm64` | ubuntu-24.04-arm | `ncast-0.2.4-nuxel-arm64.rpm` |
 | `Windows EXE x86_64` | windows-latest | `ncast-0.2.4-windows-x86_64-setup.exe` |
 | `Verify release artifacts` | ubuntu-latest | `SHA256SUMS`, `release-manifest.json` |
-| `Publish latest release` | ubuntu-latest | verified GitHub release (tag runs only) |
+
+`.github/workflows/release.yml` is the tag/dispatch entry point. It calls
+`release-build.yml` as a reusable workflow and, only on a tag run, adds a
+`Publish latest release` job with `contents: write`. That job downloads the
+verified build artifacts, generates `sbom.json`, stages a draft, re-downloads
+the uploaded bytes and compares them before publishing.
 
 `ci.yml` is called as the qualification gate before any package job. It runs
 `version-check`, `conformance`, `rust` (fmt, clippy, workspace tests and
 independent-process native interop) and `browser-lab`.
 
-`package-preflight.yml` calls `release.yml` through `workflow_call` on branch
-pushes. Tag validation and publication are skipped on branch refs, but every
-platform build and the artifact verification still run.
+`package-preflight.yml` calls `release-build.yml` directly through
+`workflow_call` on branch pushes. It never calls the tag-only publish job, so
+branch preflight remains read-only. Every platform build and the artifact
+verification still run.
 
 ## Release procedure
 
@@ -52,14 +58,21 @@ platform build and the artifact verification still run.
 2. Push the feature branch and merge the PR after all required checks pass.
 3. Create an annotated `v0.2.4` tag on the merged `main` commit. Do not
    overwrite an existing tag.
-4. Push the tag. `release.yml` validates the tag, `main` ancestry, version and
-   exact checkout SHA.
+4. Push the tag. `release.yml` calls `release-build.yml`, which validates the
+   tag, `main` ancestry, version and exact checkout SHA before building.
 5. Monitor all jobs with `gh run list` / `gh run view --log`.
 6. Verify the draft contains all eleven binaries plus `SHA256SUMS`,
    `release-manifest.json` and `sbom.json`, and that downloaded bytes match the
    uploaded bytes.
 7. Publish the verified release as **Latest** (not a prerelease) and confirm the
    GitHub release sidebar shows the `Latest` badge.
+
+## Permissions
+
+`ci.yml`, `release-build.yml` and `package-preflight.yml` are read-only
+(`contents: read`). The only write-scoped job is `Publish latest release` in the
+tag/dispatch-only `release.yml`. This keeps reusable-workflow permission
+evaluation valid and prevents branch preflight from holding a write token.
 
 ## Expected assets
 
