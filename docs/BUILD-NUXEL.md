@@ -19,13 +19,13 @@ dnf install git rust cargo gcc-c++ make rpm-build \
 packaging/nuxel/build-nuxel-rpm.sh
 ```
 
-The output is `dist/ncast-0.2.4-nuxel-arm64.rpm`.
+The output is `dist/ncast-0.2.5-nuxel-arm64.rpm`.
 
 ## Runtime prerequisites on the device
 
 The device image must provide:
 
-- GStreamer 1.22+ with `webrtcbin`, VP8/Opus and libnice.
+- GStreamer 1.26+ with `webrtcbin`, VP8/Opus and libnice.
 - PipeWire or the available Wayland screen-capture path.
 - Audio playback (PulseAudio/PipeWire).
 - A display server compatible with the GUI toolkit.

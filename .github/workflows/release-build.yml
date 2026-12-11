@@ -182,7 +182,7 @@ jobs:
           java-version: '17'
       - name: Configure Android SDK
         run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
           SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | sort | tail -n1)"
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager not found on runner" >&2
@@ -216,7 +216,8 @@ jobs:
         run: |
           V="$(sed 's/^v//' VERSION)"
           mkdir -p dist
-          APK="$(find android/app/build/outputs/apk -name '*.apk' | head -n1)"
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
           cp "$APK" "dist/ncast-${V}-android.apk"
           ls -l dist
       - uses: actions/upload-artifact@v4
