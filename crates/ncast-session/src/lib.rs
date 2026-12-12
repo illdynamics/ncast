@@ -610,12 +610,18 @@ impl Session {
                             let _ = wire.send(&WireMsg::Offer { sdp });
                             binding.maybe_send(&wire);
                             binding.maybe_verify_with(&peer_public);
+                            if binding.verified.load(Ordering::SeqCst) {
+                                media.authorize_media();
+                            }
                         }
                         Some(ncast_media::SignalingMsg::Answer { sdp }) => {
                             binding.set_local_sdp(&sdp);
                             let _ = wire.send(&WireMsg::Answer { sdp });
                             binding.maybe_send(&wire);
                             binding.maybe_verify_with(&peer_public);
+                            if binding.verified.load(Ordering::SeqCst) {
+                                media.authorize_media();
+                            }
                         }
                         Some(ncast_media::SignalingMsg::Ice {
                             sdp_mline_index,
@@ -701,6 +707,9 @@ impl Session {
                             media.send(EngineMsg::Offer { sdp });
                             binding.maybe_send(&wire);
                             binding.maybe_verify_with(&peer_public);
+                            if binding.verified.load(Ordering::SeqCst) {
+                                media.authorize_media();
+                            }
                         }
                         WireMsg::Answer { sdp } => {
                             if let Some(codec) = detect_codec(&sdp) {
@@ -712,6 +721,9 @@ impl Session {
                             media.send(EngineMsg::Answer { sdp });
                             binding.maybe_send(&wire);
                             binding.maybe_verify_with(&peer_public);
+                            if binding.verified.load(Ordering::SeqCst) {
+                                media.authorize_media();
+                            }
                         }
                         WireMsg::Ice {
                             sdp_mline_index,
@@ -728,6 +740,9 @@ impl Session {
                         } => {
                             binding.receive_bind(signature, dtls_fingerprint);
                             binding.maybe_verify_with(&peer_public);
+                            if binding.verified.load(Ordering::SeqCst) {
+                                media.authorize_media();
+                            }
                         }
                         WireMsg::Stop { reason } => {
                             let _ = reason;
@@ -877,6 +892,12 @@ impl Receiver {
 
     /// Accept one session while polling a cancellation flag. The GUI uses this
     /// so Stop can release the listener without leaving a blocked thread.
+    ///
+    /// A failed per-connection handshake (bad/expired pairing proof, unsupported
+    /// profile, consent denied, or a client that disconnects mid-handshake) is
+    /// retried by returning to `accept`, because a single rejected attempt must
+    /// not tear down the whole listener. Only an established session, an explicit
+    /// Stop, or a fatal listener-level I/O error terminates this loop.
     pub fn accept_with_stop(&self, stop: &AtomicBool) -> Result<Option<Session>> {
         self.listener.set_nonblocking(true)?;
         let result = loop {
@@ -885,9 +906,31 @@ impl Receiver {
             }
             match self.listener.accept() {
                 Ok((stream, addr)) => {
-                    self.listener.set_nonblocking(false)?;
                     stream.set_nodelay(true).ok();
-                    break self.accept_stream(stream, addr).map(Some);
+                    // Accepted sockets can inherit the listener's non-blocking
+                    // flag on some platforms (notably macOS), which makes the
+                    // handshake reads fail immediately with EAGAIN. Restore
+                    // blocking I/O for the handshake; the media session manages
+                    // its own sockets afterwards.
+                    stream.set_nonblocking(false).ok();
+                    match self.accept_stream(stream, addr) {
+                        Ok(session) => {
+                            self.listener.set_nonblocking(false)?;
+                            break Ok(Some(session));
+                        }
+                        Err(error) if Self::retryable_handshake_failure(&error) => {
+                            // Keep listening: one bad attempt must not kill the
+                            // receiver. `accept_stream` already closed the
+                            // offending stream on error.
+                            eprintln!("ncast: rejected handshake, continuing to listen: {error}");
+                            self.listener.set_nonblocking(true)?;
+                        }
+                        Err(error) => {
+                            eprintln!("ncast: fatal receiver error: {error}");
+                            self.listener.set_nonblocking(false)?;
+                            break Err(error);
+                        }
+                    }
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(100));
@@ -897,6 +940,21 @@ impl Receiver {
         };
         let _ = self.listener.set_nonblocking(false);
         result
+    }
+
+    /// Whether a handshake error should keep the listener alive for another
+    /// attempt. Fatal only when the listener itself broke (its I/O failed).
+    fn retryable_handshake_failure(error: &SessionError) -> bool {
+        match error {
+            SessionError::Auth(_)
+            | SessionError::ConsentDenied
+            | SessionError::Protocol(_)
+            | SessionError::Timeout
+            | SessionError::Security(_) => true,
+            SessionError::Media(_) => true,
+            SessionError::Stopped(_) => false,
+            SessionError::Io(_) => false,
+        }
     }
 
     fn accept_stream(&self, mut stream: TcpStream, addr: SocketAddr) -> Result<Session> {
@@ -914,6 +972,7 @@ impl Receiver {
         stream.set_write_timeout(None)?;
         let mut media_config = self.media.clone();
         media_config.role = Role::Receive;
+        media_config.require_verified_binding = true;
         let media = MediaSession::start(media_config)?;
         let mut session = Session::spawn(
             media,
@@ -1289,6 +1348,7 @@ impl Session {
         stream.set_write_timeout(None)?;
         let mut media_config = params.media.clone();
         media_config.role = Role::Send;
+        media_config.require_verified_binding = true;
         let media = MediaSession::start(media_config)?;
         let session = Session::spawn(
             media,
@@ -1550,6 +1610,71 @@ mod tests {
             None,
         );
         assert!(result.is_err());
+        let _ = accept.join();
+        let _ = std::fs::remove_dir_all(receiver_home);
+        let _ = std::fs::remove_dir_all(sender_home);
+    }
+
+    #[test]
+    fn listener_survives_rejected_handshake() {
+        let _media_guard = serialize_media_test();
+        ncast_media::init().unwrap();
+        let receiver_home = temp_home("recv-retry");
+        let sender_home = temp_home("send-retry");
+        // The media session itself needs the runtime initialized only when a
+        // session actually negotiates; a rejected proof never reaches media.
+        let receiver = Receiver::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            ReceiverParams::new(
+                Identity::generate(),
+                receiver_home.join("peers.json"),
+                MediaConfig::receiver(DisplayMode::Headless),
+            ),
+            Consent::Accept,
+        )
+        .unwrap();
+        let addr = receiver.local_addr().unwrap();
+        let token = receiver.begin_pairing("127.0.0.1").unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_thread = stop.clone();
+        let accept = std::thread::spawn(move || receiver.accept_with_stop(&stop_thread));
+
+        // First attempt: wrong pairing secret. The sender is rejected, but the
+        // receiver must keep its listener alive for the next attempt.
+        let mut bad_media = MediaConfig::sender(VideoCodec::Vp8, VideoSourceKind::TestPattern);
+        bad_media.audio_source = AudioSourceKind::Test;
+        let bad = Session::connect(
+            addr,
+            SenderParams::new(
+                Identity::generate(),
+                sender_home.join("peers.json"),
+                bad_media,
+            ),
+            token.fingerprint,
+            Some([0xAB; 32]),
+        );
+        assert!(bad.is_err(), "wrong secret must be rejected");
+
+        // Second attempt: correct secret establishes the session.
+        let mut good_media = MediaConfig::sender(VideoCodec::Vp8, VideoSourceKind::TestPattern);
+        good_media.audio_source = AudioSourceKind::Test;
+        let sender = Session::connect(
+            addr,
+            SenderParams::new(
+                Identity::generate(),
+                sender_home.join("peers.json"),
+                good_media,
+            ),
+            token.fingerprint,
+            Some(token.secret),
+        )
+        .expect("listener must still accept after a rejected attempt");
+
+        // The second connect succeeding already proves the listener survived
+        // the rejected handshake. Stop the session and cancel the accept loop
+        // rather than joining (full media negotiation is not this test's job).
+        sender.stop();
+        stop.store(true, Ordering::SeqCst);
         let _ = accept.join();
         let _ = std::fs::remove_dir_all(receiver_home);
         let _ = std::fs::remove_dir_all(sender_home);

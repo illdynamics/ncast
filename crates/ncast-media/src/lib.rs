@@ -81,6 +81,8 @@ pub fn prepare_bundled_runtime() {
                 let plugins = contents.join("Resources").join("gstreamer-1.0");
                 if plugins.is_dir() {
                     std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                    // Packaged qualification must not borrow build-host plugins.
+                    std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", "");
                 }
                 let scanner = contents.join("Resources").join("gst-plugin-scanner");
                 if scanner.is_file() {
@@ -150,8 +152,10 @@ pub enum AudioSourceKind {
     None,
     /// Synthetic audio, used only for qualification.
     Test,
-    /// Real microphone/system audio through the platform backend.
+    /// Real microphone input through the platform backend.
     Microphone,
+    /// Digital system playback capture; never substitutes microphone input.
+    System,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +199,10 @@ pub struct MediaConfig {
     /// Optional caller-controlled STUN server (`stun://host:port`). No STUN/TURN
     /// is required for ordinary LAN operation.
     pub stun_server: Option<String>,
+    /// Restrict ICE gathering to this local address; None discovers interfaces.
+    pub local_ip: Option<std::net::IpAddr>,
+    /// Network sessions keep payload blocked until the signed SDP binding verifies.
+    pub require_verified_binding: bool,
 }
 
 impl MediaConfig {
@@ -211,6 +219,8 @@ impl MediaConfig {
             display: DisplayMode::Headless,
             frame_slot: None,
             stun_server: None,
+            local_ip: None,
+            require_verified_binding: false,
         }
     }
 
@@ -227,6 +237,8 @@ impl MediaConfig {
             display,
             frame_slot: None,
             stun_server: None,
+            local_ip: None,
+            require_verified_binding: false,
         }
     }
 }
@@ -430,9 +442,11 @@ pub fn run_loopback(codec: VideoCodec, timeout: Duration) -> Result<MediaStats> 
     sender_config.width = 640;
     sender_config.height = 360;
     sender_config.fps = 30;
+    sender_config.local_ip = Some(std::net::Ipv4Addr::LOCALHOST.into());
 
     let mut receiver_config = MediaConfig::receiver(DisplayMode::Headless);
     receiver_config.codec = codec;
+    receiver_config.local_ip = Some(std::net::Ipv4Addr::LOCALHOST.into());
 
     let sender = MediaSession::start(sender_config)?;
     let receiver = MediaSession::start(receiver_config)?;

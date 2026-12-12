@@ -181,6 +181,7 @@ struct NcastApp {
     cast: CastUi,
     receive: ReceiveUi,
     interface_lines: Vec<String>,
+    local_ip: String,
 }
 
 impl NcastApp {
@@ -208,6 +209,7 @@ impl NcastApp {
             },
             receive: ReceiveUi::default(),
             interface_lines: discover_interfaces(),
+            local_ip: String::new(),
         })
     }
 
@@ -302,9 +304,17 @@ impl NcastApp {
         media.audio_source = match self.cast.cfg.audio {
             0 => AudioSourceKind::None,
             2 => AudioSourceKind::Microphone,
+            3 => AudioSourceKind::System,
             _ => AudioSourceKind::Test,
         };
         media.display = DisplayMode::Headless;
+        media.local_ip = match self.selected_local_ip() {
+            Ok(ip) => ip,
+            Err(error) => {
+                self.cast.status = error;
+                return;
+            }
+        };
 
         let mut params = SenderParams::new(identity, self.home.join("peers.json"), media);
         params.display_name = device_name();
@@ -355,9 +365,20 @@ impl NcastApp {
         let mut media = MediaConfig::receiver(DisplayMode::AppSink);
         media.codec = codec;
         media.frame_slot = Some(self.receive.frame_slot.clone());
+        let local_ip = match self.selected_local_ip() {
+            Ok(ip) => ip,
+            Err(error) => {
+                self.receive.status = error;
+                return;
+            }
+        };
+        media.local_ip = local_ip;
         let (consent, handle) = Consent::manual();
         let receiver = match Receiver::bind(
-            SocketAddr::from(([0, 0, 0, 0], port)),
+            SocketAddr::new(
+                local_ip.unwrap_or(std::net::Ipv4Addr::UNSPECIFIED.into()),
+                port,
+            ),
             ReceiverParams::new(identity, self.home.join("peers.json"), media),
             consent,
         ) {
@@ -374,7 +395,10 @@ impl NcastApp {
                 return;
             }
         };
-        let token_host = first_non_loopback_ip().unwrap_or_else(|| "127.0.0.1".into());
+        let token_host = local_ip
+            .map(|ip| ip.to_string())
+            .or_else(first_non_loopback_ip)
+            .unwrap_or_else(|| "127.0.0.1".into());
         let token = match receiver.begin_pairing(&token_host) {
             Ok(token) => token,
             Err(error) => {
@@ -470,6 +494,10 @@ impl NcastApp {
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.receive.worker = None;
                     self.receive.listening = false;
+                    if !self.receive.status.starts_with("Receive failed:") {
+                        self.receive.status =
+                            "Receiver stopped unexpectedly. Start listening again.".into();
+                    }
                 }
             }
         }
@@ -553,7 +581,9 @@ impl eframe::App for NcastApp {
                 ui.add(egui::Image::new(&self.logo).max_height(44.0));
                 ui.vertical(|ui| {
                     ui.heading("Ncast");
-                    ui.small("Independent casting. Any network. Any supported device.");
+                    if ctx.screen_rect().width() > 600.0 {
+                        ui.small("Independent casting. Any network. Any supported device.");
+                    }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(format!("v{APP_VERSION}"));
@@ -571,6 +601,16 @@ impl eframe::App for NcastApp {
         });
 
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            ui.add_enabled_ui(
+                !self.cast.busy
+                    && self.cast.session.is_none()
+                    && !self.receive.listening
+                    && self.receive.session.is_none(),
+                |ui| {
+                    ui.label("Listening/media IP (blank = automatic)");
+                    ui.text_edit_singleline(&mut self.local_ip);
+                },
+            );
             ui.add_space(2.0);
             let status = match self.tab {
                 Tab::Receive => &self.receive.status,
@@ -583,16 +623,32 @@ impl eframe::App for NcastApp {
             ui.add_space(2.0);
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| match self.tab {
-            Tab::Cast => self.cast_tab(ui),
-            Tab::Receive => self.receive_tab(ui),
-            Tab::Devices => self.devices_tab(ui),
-            Tab::About => self.about_tab(ui),
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
+                Tab::Cast => self.cast_tab(ui),
+                Tab::Receive => self.receive_tab(ui),
+                Tab::Devices => self.devices_tab(ui),
+                Tab::About => self.about_tab(ui),
+            });
         });
     }
 }
 
 impl NcastApp {
+    fn selected_local_ip(&self) -> Result<Option<std::net::IpAddr>, String> {
+        let text = self.local_ip.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let ip: std::net::IpAddr = text
+            .parse()
+            .map_err(|_| "Enter a valid local IP address.".to_string())?;
+        if ip.is_unspecified() || ip.is_multicast() {
+            return Err("Select a specific local unicast IP address.".into());
+        }
+        Ok(Some(ip))
+    }
+
     fn cast_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Cast");
         ui.label("Starts a real authenticated WebRTC session. Screen capture requires explicit local OS permission.");
@@ -652,17 +708,15 @@ impl NcastApp {
                 egui::ComboBox::from_id_salt("audio")
                     .selected_text(match self.cast.cfg.audio {
                         0 => "No audio",
-                        2 => "Microphone / system audio",
+                        2 => "Microphone",
+                        3 => "System playback audio",
                         _ => "Test tone (diagnostics)",
                     })
                     .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.cast.cfg.audio, 3, "System playback audio");
                         ui.selectable_value(&mut self.cast.cfg.audio, 0, "No audio");
                         ui.selectable_value(&mut self.cast.cfg.audio, 1, "Test tone (diagnostics)");
-                        ui.selectable_value(
-                            &mut self.cast.cfg.audio,
-                            2,
-                            "Microphone / system audio",
-                        );
+                        ui.selectable_value(&mut self.cast.cfg.audio, 2, "Microphone");
                     });
                 ui.end_row();
             });
@@ -671,6 +725,7 @@ impl NcastApp {
         ui.label("Pairing token from receiver:");
         ui.add(
             egui::TextEdit::singleline(&mut self.cast.token)
+                .password(true)
                 .hint_text("ncast://pair?...")
                 .desired_width(f32::INFINITY),
         );
@@ -739,12 +794,16 @@ impl NcastApp {
 
         if let Some(token) = &self.receive.token {
             ui.separator();
-            ui.label("Single-use pairing token (share out-of-band):");
-            ui.add(
-                egui::Label::new(egui::RichText::new(token).monospace())
-                    .wrap()
-                    .selectable(true),
-            );
+            if ui.button("Copy pairing token").clicked() {
+                ui.ctx().copy_text(token.clone());
+            }
+            ui.collapsing("Show single-use pairing token", |ui| {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(token).monospace())
+                        .wrap()
+                        .selectable(true),
+                );
+            });
         }
         if let Some(peer) = &self.receive.pending {
             ui.separator();
@@ -913,11 +972,24 @@ fn receive_stats(ui: &mut egui::Ui, stats: &SessionStats) {
 
 fn main() -> eframe::Result<()> {
     ncast_media::prepare_bundled_runtime();
+    let mobile = cfg!(target_os = "linux")
+        && std::path::Path::new("/usr/lib/nuxel/nuxel-graphics-profile").exists();
+    let initial_size = if mobile {
+        [360.0, 640.0]
+    } else {
+        [1040.0, 760.0]
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1040.0, 760.0])
-            .with_min_inner_size([720.0, 520.0])
-            .with_title("Ncast"),
+            .with_inner_size(initial_size)
+            // Winit initially applies the output scale before Phoc's first
+            // configure. A desktop minimum then exceeds the phone output.
+            .with_min_inner_size(if mobile { [1.0, 1.0] } else { [320.0, 400.0] })
+            .with_title("Ncast")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../../../ncast-logo.png"))
+                    .expect("bundled Ncast logo must be valid PNG"),
+            ),
         ..Default::default()
     };
     eframe::run_native(
