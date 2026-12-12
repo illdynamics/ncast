@@ -85,13 +85,13 @@ Identify the active display and verify that live screen capture is available bef
 - Remote access: ZeroTier
 - ZeroTier IP: `10.11.12.99`
 - SSH username: root
-- SSH private key: `~wicked/.ssh/wicked_wqn_id_rsa`
+- SSH private key: `[owner-supplied SSH key path]`
 - Casting source: live full Nuxel display
 
 Connect using:
 
 ```bash
-ssh -i ~wicked/.ssh/wicked_wqn_id_rsa \
+ssh -i [owner-supplied SSH key path] \
     -o IdentitiesOnly=yes \
     root@10.11.12.99
 ```
@@ -885,5 +885,5 @@ No stopping at the first fixable blocker.
 
 BEGIN EXECUTION NOW.
 
-connect to nuxel over ssh root@10.11.12.99 using privkey ~wicked/.ssh/wicked_wqn_id_rsa and make sure the latest v0.2.5 Ncast is installed its located on nuxel at ~/ncast-0.2.5-nuxel-arm64.rpm, then make sure the application logo everywhere and on nuxel is ./ncast-logo.png be sure to double check the firewall on nuxel to be allowing this, also if Ncast needs some capabilities or permissions allow that. also Ncast does NOT open at the moment on Nuxel, make sure it works open it in fro
-nt of my physically on the phone so I can see it. then start testing please and if the screen is locked from nuxel the fallback pin to unlock is 3838 you are allowed to control my mac and nuxel. and bear in mind nuxel is a custom mobile linux OS based on fedora and looks like windows ignore that that is spoofing. install any tools required for debugging if needed like tshark, add any missing permissions or anything required just make it work.
+connect to nuxel over ssh root@10.11.12.99 using privkey [owner-supplied SSH key path] and make sure the latest v0.2.5 Ncast is installed its located on nuxel at ~/ncast-0.2.5-nuxel-arm64.rpm, then make sure the application logo everywhere and on nuxel is ./ncast-logo.png be sure to double check the firewall on nuxel to be allowing this, also if Ncast needs some capabilities or permissions allow that. also Ncast does NOT open at the moment on Nuxel, make sure it works open it in fro
+nt of my physically on the phone so I can see it. then start testing please and if the screen is locked from nuxel the fallback pin to unlock is [owner-supplied PIN] you are allowed to control my mac and nuxel. and bear in mind nuxel is a custom mobile linux OS based on fedora and looks like windows ignore that that is spoofing. install any tools required for debugging if needed like tshark, add any missing permissions or anything required just make it work.

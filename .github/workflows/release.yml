@@ -16,7 +16,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-ref:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require matching release tag
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          test "$GITHUB_REF_NAME" = "$(cat VERSION)"
+          if [ -n "$REQUESTED_TAG" ]; then
+            test "$REQUESTED_TAG" = "$GITHUB_REF_NAME"
+          fi
   build:
+    needs: validate-ref
     name: Build and verify
     uses: ./.github/workflows/release-build.yml
 
@@ -79,5 +94,6 @@ jobs:
           set -euo pipefail
           V="$(cat VERSION)"
           gh release edit "$V" --draft=false --latest --prerelease=false
-          test "$(gh release view "$V" --json isDraft,isPrerelease,isLatest --jq '(.isDraft | not) and (.isPrerelease | not) and .isLatest')" = true
+          test "$(gh release view "$V" --json isDraft,isPrerelease --jq '(.isDraft | not) and (.isPrerelease | not)')" = true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')" = "$V"
           gh release view "$V" --json assets --jq '.assets[].name'
