@@ -953,7 +953,18 @@ impl Receiver {
             | SessionError::Security(_) => true,
             SessionError::Media(_) => true,
             SessionError::Stopped(_) => false,
-            SessionError::Io(_) => false,
+            // These are failures of the accepted peer socket or its framing,
+            // not of TcpListener::accept (handled separately by the caller).
+            SessionError::Io(error) => matches!(
+                error.kind(),
+                io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::InvalidData
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::WouldBlock
+            ),
         }
     }
 
@@ -1638,6 +1649,15 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = stop.clone();
         let accept = std::thread::spawn(move || receiver.accept_with_stop(&stop_thread));
+
+        // A TCP probe that disconnects before sending a frame and a malformed
+        // frame must not terminate the listener either.
+        drop(TcpStream::connect(addr).unwrap());
+        {
+            use std::io::Write;
+            let mut malformed = TcpStream::connect(addr).unwrap();
+            malformed.write_all(&0u32.to_be_bytes()).unwrap();
+        }
 
         // First attempt: wrong pairing secret. The sender is rejected, but the
         // receiver must keep its listener alive for the next attempt.

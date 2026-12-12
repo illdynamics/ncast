@@ -39,3 +39,8 @@ peers.json
 
 # OS junk (never commit).
 .DS_Store
+
+# Local physical-device diagnostics may contain credentials or private content.
+/nuxel-ncast-run.log
+/qualification/two-way-casting/private/
+/ncast-v0.2.7-ultimate-two-way-penguin.md
