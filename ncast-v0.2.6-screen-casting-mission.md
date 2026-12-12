@@ -5,7 +5,7 @@
 
 Repository: https://github.com/illdynamics/ncast
 
-Starting release: **v0.2.5**
+Starting release: **v0.2.6**
 
 Mandatory final release: **v0.2.6**
 

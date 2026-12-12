@@ -19,7 +19,7 @@ dnf install git rust cargo gcc-c++ make rpm-build \
 packaging/nuxel/build-nuxel-rpm.sh
 ```
 
-The output is `dist/ncast-0.2.5-nuxel-arm64.rpm`.
+The output is `dist/ncast-0.2.6-nuxel-arm64.rpm`.
 
 ## Runtime prerequisites on the device
 

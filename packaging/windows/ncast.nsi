@@ -1,6 +1,6 @@
 ; Ncast Windows x86_64 installer (NSIS 3).
 !define APP_NAME "Ncast"
-!define VERSION "0.2.5"
+!define VERSION "0.2.6"
 !define PUBLISHER "Ncast contributors"
 !define APP_EXE "ncast-app.exe"
 

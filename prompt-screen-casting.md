@@ -5,7 +5,7 @@
 
 Repository: https://github.com/illdynamics/ncast
 
-Starting release: **v0.2.5**
+Starting release: **v0.2.6**
 
 Your mission is to achieve fully functional, real-world, bidirectional live full-screen audiovisual casting between:
 
