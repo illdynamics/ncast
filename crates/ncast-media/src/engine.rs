@@ -22,6 +22,7 @@ pub struct MediaSession {
     stop: Arc<AtomicBool>,
     main_loop: glib::MainLoop,
     join: Option<std::thread::JoinHandle<()>>,
+    authorized: Arc<AtomicBool>,
 }
 
 impl MediaSession {
@@ -39,6 +40,8 @@ impl MediaSession {
         let stats_thread = stats.clone();
         let stop_thread = stop.clone();
         let loop_thread = main_loop.clone();
+        let authorized = Arc::new(AtomicBool::new(!config.require_verified_binding));
+        let authorized_thread = authorized.clone();
         let ctx_thread = context.clone();
         let join = std::thread::Builder::new()
             .name("ncast-media".into())
@@ -52,6 +55,7 @@ impl MediaSession {
                     ctx_thread,
                     loop_thread,
                     ready_tx,
+                    authorized_thread,
                 );
             })
             .map_err(|e| MediaError::Gst(e.to_string()))?;
@@ -65,6 +69,7 @@ impl MediaSession {
                 stop,
                 main_loop,
                 join: Some(join),
+                authorized,
             }),
             Ok(Err(error)) => {
                 stop.store(true, Ordering::SeqCst);
@@ -83,6 +88,11 @@ impl MediaSession {
 
     pub fn config(&self) -> &MediaConfig {
         &self.config
+    }
+
+    /// Called only after the session verifies the peer's signed SDP binding.
+    pub fn authorize_media(&self) {
+        self.authorized.store(true, Ordering::SeqCst);
     }
 
     pub fn send(&self, msg: EngineMsg) -> bool {
@@ -135,9 +145,10 @@ fn engine_thread(
     context: glib::MainContext,
     main_loop: glib::MainLoop,
     ready_tx: mpsc::Sender<std::result::Result<(), String>>,
+    authorized: Arc<AtomicBool>,
 ) {
     let _ = context.with_thread_default(|| {
-        let built = build_pipeline(&config, &stats, &out_tx);
+        let built = build_pipeline(&config, &stats, &out_tx, &authorized);
         let (pipeline, webrtc) = match built {
             Ok(value) => value,
             Err(error) => {
@@ -296,6 +307,7 @@ fn build_pipeline(
     config: &MediaConfig,
     stats: &Arc<LiveStats>,
     out_tx: &mpsc::Sender<SignalingMsg>,
+    authorized: &Arc<AtomicBool>,
 ) -> Result<(gst::Pipeline, gst::Element)> {
     let pipeline = gst::Pipeline::new();
     let webrtc = gst::ElementFactory::make("webrtcbin")
@@ -303,6 +315,19 @@ fn build_pipeline(
         .build()
         .map_err(gst_err)?;
     webrtc.set_property_from_str("bundle-policy", "max-bundle");
+    if let Some(address) = config.local_ip {
+        if address.is_unspecified() || address.is_multicast() {
+            return Err(MediaError::Unsupported(
+                "ICE requires a specific local unicast address".into(),
+            ));
+        }
+        let ice = webrtc.property::<gst::glib::Object>("ice-agent");
+        if !ice.emit_by_name::<bool>("add-local-ip-address", &[&address.to_string()]) {
+            return Err(MediaError::Unsupported(format!(
+                "cannot bind ICE to {address}"
+            )));
+        }
+    }
     if let Some(stun) = config.stun_server.as_ref().filter(|s| !s.trim().is_empty()) {
         webrtc.set_property("stun-server", stun);
     }
@@ -325,10 +350,12 @@ fn build_pipeline(
     match config.role {
         Role::Send => {
             let video_bin = build_video_bin(config)?;
+            gate_payload(&bin_src_pad(&video_bin)?, authorized.clone());
             pipeline.add(&video_bin).map_err(gst_err)?;
             link_send_bin(&webrtc, &video_bin, "ncast-video")?;
             if config.audio_source != AudioSourceKind::None {
                 let audio_bin = build_audio_bin(config)?;
+                gate_payload(&bin_src_pad(&audio_bin)?, authorized.clone());
                 pipeline.add(&audio_bin).map_err(gst_err)?;
                 link_send_bin(&webrtc, &audio_bin, "ncast-audio")?;
             }
@@ -338,7 +365,9 @@ fn build_pipeline(
             let stats_c = stats.clone();
             let display = config.display;
             let slot = config.frame_slot.clone();
+            let authorized = authorized.clone();
             webrtc.connect_pad_added(move |_, pad| {
+                gate_payload(pad, authorized.clone());
                 if let Err(error) =
                     attach_receiver_stream(&pipeline_c, pad, &stats_c, display, slot.clone())
                 {
@@ -349,6 +378,19 @@ fn build_pipeline(
     }
 
     Ok((pipeline, webrtc))
+}
+
+fn gate_payload(pad: &gst::Pad, authorized: Arc<AtomicBool>) {
+    pad.add_probe(
+        gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+        move |_, _| {
+            if authorized.load(Ordering::SeqCst) {
+                gst::PadProbeReturn::Remove
+            } else {
+                gst::PadProbeReturn::Drop
+            }
+        },
+    );
 }
 
 fn bin_src_pad(bin: &gst::Bin) -> Result<gst::Pad> {
@@ -503,8 +545,93 @@ fn screen_source_description() -> Result<String> {
 }
 
 #[cfg(target_os = "linux")]
+fn pulse_default_device(kind: AudioSourceKind) -> Result<String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    let query = if kind == AudioSourceKind::System {
+        "get-default-sink"
+    } else {
+        "get-default-source"
+    };
+    let mut child = Command::new("pactl")
+        .arg(query)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| MediaError::Unsupported(format!("query audio device: {e}")))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return Err(MediaError::Unsupported(
+                        "cannot query default audio device".into(),
+                    ));
+                }
+                break;
+            }
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MediaError::Unsupported(match result {
+                    Err(error) => format!("query audio device: {error}"),
+                    _ => "audio device query timed out".into(),
+                }));
+            }
+        }
+    }
+    let mut name = String::new();
+    child
+        .stdout
+        .take()
+        .expect("piped stdout")
+        .take(1024)
+        .read_to_string(&mut name)
+        .map_err(|e| MediaError::Unsupported(format!("read audio device: {e}")))?;
+    pulse_capture_description(kind, name.trim())
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn pulse_capture_description(kind: AudioSourceKind, name: &str) -> Result<String> {
+    if name.is_empty()
+        || name.len() >= 1024
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    {
+        return Err(MediaError::Unsupported(
+            "invalid default audio device name".into(),
+        ));
+    }
+    match kind {
+        AudioSourceKind::System => Ok(format!("pulsesrc device={name}.monitor do-timestamp=true")),
+        AudioSourceKind::Microphone if !name.ends_with(".monitor") => {
+            Ok(format!("pulsesrc device={name} do-timestamp=true"))
+        }
+        AudioSourceKind::Microphone => Err(MediaError::Unsupported(
+            "default input is a playback monitor; select a microphone in system audio settings"
+                .into(),
+        )),
+        _ => Err(MediaError::Unsupported(
+            "not a PulseAudio capture mode".into(),
+        )),
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
-    audio_source_common(kind, &["autoaudiosrc", "pulsesrc", "alsasrc"])
+    if matches!(kind, AudioSourceKind::System | AudioSourceKind::Microphone) {
+        if !factory_exists("pulsesrc") {
+            return Err(MediaError::Unsupported(
+                "audio capture requires pulsesrc".into(),
+            ));
+        }
+        return pulse_default_device(kind);
+    }
+    audio_source_common(kind, &[])
 }
 
 #[cfg(target_os = "windows")]
@@ -524,6 +651,9 @@ fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
 
 fn audio_source_common(kind: AudioSourceKind, candidates: &[&str]) -> Result<String> {
     match kind {
+        AudioSourceKind::System => Err(MediaError::Unsupported(
+            "native system playback capture is not available on this platform yet".into(),
+        )),
         AudioSourceKind::None => Err(MediaError::Unsupported("audio disabled".into())),
         AudioSourceKind::Test => Ok("audiotestsrc is-live=true wave=ticks volume=0.1".into()),
         AudioSourceKind::Microphone => candidates
@@ -917,6 +1047,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn payload_is_blocked_until_authorized() {
+        crate::init().unwrap();
+        let pipeline = gst::parse::launch("videotestsrc is-live=true ! identity name=gate ! fakesink name=sink signal-handoffs=true")
+            .unwrap().downcast::<gst::Pipeline>().unwrap();
+        let authorized = Arc::new(AtomicBool::new(false));
+        gate_payload(
+            &pipeline.by_name("gate").unwrap().static_pad("src").unwrap(),
+            authorized.clone(),
+        );
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let observed = count.clone();
+        pipeline
+            .by_name("sink")
+            .unwrap()
+            .connect("handoff", false, move |_| {
+                observed.fetch_add(1, Ordering::SeqCst);
+                None
+            });
+        pipeline.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        authorized.store(true, Ordering::SeqCst);
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while count.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        pipeline.set_state(gst::State::Null).unwrap();
+        assert!(count.load(Ordering::SeqCst) > 0);
+    }
+
+    #[test]
     fn send_bin_descriptions_build() {
         crate::init().unwrap();
         for codec in [VideoCodec::Vp8, VideoCodec::H264] {
@@ -926,6 +1087,35 @@ mod tests {
             let audio = build_audio_bin(&config).unwrap();
             assert!(!video.src_pads().is_empty());
             assert!(!audio.src_pads().is_empty());
+        }
+    }
+}
+
+#[cfg(test)]
+mod playback_selection_tests {
+    use super::*;
+
+    #[test]
+    fn playback_uses_sink_monitor_and_microphone_rejects_monitor() {
+        assert_eq!(
+            pulse_capture_description(AudioSourceKind::System, "alsa_output.hw_0_1").unwrap(),
+            "pulsesrc device=alsa_output.hw_0_1.monitor do-timestamp=true"
+        );
+        assert!(pulse_capture_description(
+            AudioSourceKind::Microphone,
+            "alsa_output.hw_0_1.monitor"
+        )
+        .is_err());
+        assert_eq!(
+            pulse_capture_description(AudioSourceKind::Microphone, "alsa_input.hw_0_13").unwrap(),
+            "pulsesrc device=alsa_input.hw_0_13 do-timestamp=true"
+        );
+    }
+
+    #[test]
+    fn audio_device_names_cannot_inject_pipeline_elements() {
+        for name in ["", "sink ! audiotestsrc", "sink\"", "sink\n"] {
+            assert!(pulse_capture_description(AudioSourceKind::System, name).is_err());
         }
     }
 }

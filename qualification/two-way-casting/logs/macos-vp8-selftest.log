@@ -1,0 +1,20 @@
+/opt/homebrew/lib/python3.15/site-packages/gi/module.py:69: Warning: g_type_get_qdata: assertion 'node != NULL' failed
+  if gtype and gtype.pytype:
+/opt/homebrew/lib/python3.15/site-packages/gi/module.py:187: Warning: g_type_get_qdata: assertion 'node != NULL' failed
+  type_ = g_type.pytype
+/opt/homebrew/lib/python3.15/site-packages/gi/module.py:201: Warning: g_type_get_qdata: assertion 'node != NULL' failed
+  g_type.pytype = wrapper
+/opt/homebrew/lib/python3.15/site-packages/gi/module.py:201: Warning: g_type_set_qdata: assertion 'node != NULL' failed
+  g_type.pytype = wrapper
+/opt/homebrew/lib/python3.15/site-packages/gi/overrides/__init__.py:211: Warning: g_type_get_qdata: assertion 'node != NULL' failed
+  g_type.pytype = type_
+/opt/homebrew/lib/python3.15/site-packages/gi/overrides/__init__.py:211: Warning: g_type_set_qdata: assertion 'node != NULL' failed
+  g_type.pytype = type_
+<frozen importlib._bootstrap>:496: Warning: g_type_set_qdata: assertion 'node != NULL' failed
+objc[14669]: Class ResultReceiver is implemented in both /Applications/Ncast.app/Contents/Frameworks/libgtk-3.0.dylib (0x10ddbd748) and /Applications/Ncast.app/Contents/Frameworks/libgtk-4.1.dylib (0x116de2b70). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[14669]: Class GtkApplicationQuartzDelegate is implemented in both /Applications/Ncast.app/Contents/Frameworks/libgtk-3.0.dylib (0x10ddbd770) and /Applications/Ncast.app/Contents/Frameworks/libgtk-4.1.dylib (0x116de2b98). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[14669]: Class GNSMenuItem is implemented in both /Applications/Ncast.app/Contents/Frameworks/libgtk-3.0.dylib (0x10ddbd7c0) and /Applications/Ncast.app/Contents/Frameworks/libgtk-4.1.dylib (0x116de2c38). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[14669]: Class GNSMenu is implemented in both /Applications/Ncast.app/Contents/Frameworks/libgtk-3.0.dylib (0x10ddbd7e8) and /Applications/Ncast.app/Contents/Frameworks/libgtk-4.1.dylib (0x116de2c60). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[14669]: Class FilterComboBox is implemented in both /Applications/Ncast.app/Contents/Frameworks/libgtk-3.0.dylib (0x10ddbd860) and /Applications/Ncast.app/Contents/Frameworks/libgtk-4.1.dylib (0x116de2cd8). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[14669]: Class gdkCoreCursor is implemented in both /Applications/Ncast.app/Contents/Frameworks/libgdk-3.0.dylib (0x10cc21278) and /Applications/Ncast.app/Contents/Frameworks/libgtk-4.1.dylib (0x116de2d28). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+selftest ok: video_buffers=100 audio_buffers=161 changed_frames=54 width=640 height=360

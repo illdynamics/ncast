@@ -1,0 +1,1 @@
+selftest ok: video_buffers=100 audio_buffers=160 changed_frames=48 width=640 height=360

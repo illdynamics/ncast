@@ -36,3 +36,6 @@ peers.json
 /ios/NcastCore.xcframework/
 /ios/Ncast/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
 /Ncast.app/
+
+# OS junk (never commit).
+.DS_Store

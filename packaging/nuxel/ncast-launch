@@ -1,0 +1,16 @@
+#!/bin/sh
+# Use the device's validated graphics policy without changing the compositor.
+set -eu
+if [ -x /usr/lib/nuxel/nuxel-graphics-profile ]; then
+    profile=$(/usr/lib/nuxel/nuxel-graphics-profile env native:ncast)
+    eval "$profile"
+fi
+# Nuxel's compositor/audio services share this runtime; the graphical user's
+# XDG_RUNTIME_DIR remains separate and must not be changed.
+if [ -S /run/nuxel-wayland/pipewire-0 ]; then
+    export PIPEWIRE_RUNTIME_DIR=/run/nuxel-wayland
+fi
+if [ -S /run/nuxel-wayland/pulse/native ]; then
+    export PULSE_SERVER=unix:/run/nuxel-wayland/pulse/native
+fi
+exec /usr/bin/ncast-app "$@"

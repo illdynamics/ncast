@@ -1,192 +1,907 @@
-# OPERATION PENGUIN FIRST CAST — v0.2.1 FINAL BETA
+# OPERATION TWO-WAY CASTING PENGUIN
+## Ncast — Physical Hardware Qualification, Autonomous Debugging & Repair
 
-
-> **Historical brief.** This was the v0.2.1 mission. The current release is **v0.2.4**; use the current release-engineering documentation.
+### 1. Primary mission
 
 Repository: https://github.com/illdynamics/ncast
 
-Feature branch: `cs/ncast-first-cast-v0.2.0`
+Starting release: **v0.2.5**
 
-Final target version: **v0.2.1**
+Your mission is to achieve fully functional, real-world, bidirectional audiovisual casting between:
 
-## STARTING POSITION
+- Nuxel → macOS
+- macOS → Nuxel
 
-Read these files completely:
+Execute these directions in exactly that order.
 
-- `./NCAST-FIRST-CAST-MISSION.md`
-- `./docs/OFFLINE-FIRST-CAST-FIXES.md`
-- `./docs/RELEASE-REPAIR-v0.2.1.md`
+For every encountered issue:
 
-The repository has already been version-bumped to v0.2.1.
+1. Reproduce it.
+2. Collect diagnostic evidence.
+3. Identify the actual root cause.
+4. Implement a proper fix.
+5. Build the corrected software.
+6. Deploy it to the relevant devices.
+7. Retry the failed test.
+8. Run regression tests.
+9. Continue until the casting direction genuinely works.
 
-The previous Rust formatting failures have been fixed and a successful CI run has confirmed formatting, Clippy, workspace tests, conformance and browser WebRTC tests.
+Do not simply document blockers and move on when they can be resolved.
 
-Release orchestration, package preflight and dependency installation resilience have also been improved.
+This is an implementation, debugging, deployment and physical qualification mission, not a theoretical analysis exercise.
 
-Do not reapply previous patches.
+---
 
-Do not downgrade or bump the version again.
+## 2. Explicit authorization
 
-Inspect the latest GitHub Actions results and fix any remaining CI or package-preflight failures before proceeding.
+The device owner explicitly authorizes and approves you to:
 
-## PRIMARY MISSION
+- Control the local MacBook on which you are running.
+- Open, close and interact with graphical applications.
+- Use AppleScript, Accessibility APIs and other legitimate macOS UI automation mechanisms.
+- Capture screenshots of the test applications.
+- Install and replace Ncast application builds.
+- Remove quarantine attributes from the trusted, locally verified Ncast application.
+- Request necessary macOS Screen Recording, Microphone and Accessibility permissions.
+- Connect to the Nuxel device using SSH.
+- Execute administrative commands on Nuxel.
+- Install required packages and runtime dependencies.
+- Inspect and modify Ncast source code.
+- Build, package and deploy corrected versions.
+- Restart Ncast and relevant services when necessary.
+- Collect application logs, network diagnostics and performance measurements.
+- Perform all necessary non-destructive actions to complete this mission.
 
-Execute the complete first-cast mission from Stage 00 through Stage 08.
+This authorization does not override operating-system security requirements or tool-level approval mechanisms.
 
-Deliver a genuinely functional Ncast v0.2.1 beta that is ready for physical testing by me.
+If macOS requires the owner to manually grant a protected permission, open the relevant settings page in the foreground and clearly explain the exact action required.
 
-The entire purpose of this mission is to make actual casting work.
+Do not disable SIP, Gatekeeper globally, the entire firewall or other unrelated security mechanisms.
 
-Complete:
+Do not expose private keys, pairing secrets or credentials in logs or Git commits.
 
-- Native WebRTC sender and receiver.
-- Fix all native receive-decode blockers.
-- Actual H.264, VP8 and Opus transmission and decoding.
-- Secure authenticated network signaling.
-- Real device discovery and pairing.
-- Manual IPv4, IPv6 and hostname connections.
-- Persistent trusted device identities.
-- Functional Cast, Receive and Stop buttons.
-- Real screen capture.
-- Real audio transmission.
-- Real video rendering and audio playback.
-- Native Fedora and Nuxel casting.
-- Native Windows casting.
-- Native macOS Silicon and Intel casting.
-- Native Android casting.
-- Native-to-browser casting.
-- Ethernet and Wi-Fi interoperability.
-- Routed private-network and ZeroTier compatibility.
-- Adaptive streaming and reconnection.
-- Explicit consent and privacy protection.
+---
 
-Do not introduce mandatory proprietary casting services, Google Play Services, mandatory cloud dependencies or Android userspace dependencies on Nuxel.
+## 3. Hardware and connection information
 
-## MANDATORY SOFTWARE QUALIFICATION
+### Device A — macOS
 
-Prove that actual encrypted video and audio travel between two independent Ncast processes.
+- Hardware: MacBook Pro M1 Max
+- Architecture: ARM64 / Apple Silicon
+- Memory: 32 GB unified memory
+- Local username: wicked
+- Test video: `~wicked/cats.mp4`
+- Ncast installation: `/Applications/Ncast.app`
+- Initial release: v0.2.5
 
-Prove that the receiver decodes and displays real changing video frames.
+Resolve the actual home directory and verify that the video exists before proceeding.
 
-Prove that the GUI controls invoke the actual media engine.
+### Device B — Nuxel
 
-Prove that pairing performs real authentication instead of simply parsing a token.
+- Hardware: Samsung Galaxy S10+
+- Architecture: ARM64
+- Operating system: Nuxel native Linux
+- Compositor: Phoc / Wayland
+- Remote access: ZeroTier
+- ZeroTier IP: `10.11.12.99`
+- SSH username: root
+- SSH private key: `~wicked/.ssh/wicked_wqn_id_rsa`
+- Test video as supplied by the owner: `~nuxel/cats/mp4`
 
-Prove that unauthorized devices cannot start or receive sessions.
+Connect using:
 
-Run real capture tests wherever the environment supports them.
+```bash
+ssh -i ~wicked/.ssh/wicked_wqn_id_rsa \
+    -o IdentitiesOnly=yes \
+    root@10.11.12.99
+```
 
-Never substitute synthetic GUI status messages, encoder-only tests or successful compilation for functional casting.
+Verify the SSH host identity. Do not bypass host-key verification.
 
-Complete all possible automated testing and CI qualification before handing over the release.
+The supplied Nuxel video path may contain a typo. First check the exact supplied path, then check:
 
-Only genuine physical hardware-dependent tests may remain for the repository owner.
+```text
+/home/nuxel/cats.mp4
+/home/nuxel/cats/mp4
+```
 
-## TRIPLE FINAL AUDIT
+If neither exists, search the Nuxel user's home directory for the intended video.
 
-Perform three independent full-repository issue-fixing sweeps:
+If necessary, copy the MacBook's cats.mp4 to `/home/nuxel/cats.mp4` using SCP, without overwriting an unrelated existing file.
 
-1. Implementation correctness, functionality and stability.
-2. Security, privacy, permissions and resource management.
-3. Packaging, documentation, CI/CD and release integrity.
+Record the actual path used.
 
-Fix every critical and high-severity issue.
+---
 
-Record all findings, fixes and verification evidence.
+## 4. Mandatory foreground execution
 
-## VERSION AND DOCUMENTATION
+**ALL graphical casting and playback tests must be performed visibly in the foreground on both physical devices.**
 
-Keep `./VERSION` at exactly `v0.2.1`.
+The owner must be able to watch the entire process.
 
-Verify all application and package metadata matches this version.
+On macOS:
 
-Update and finalize:
+- Open the actual Ncast graphical application.
+- Bring Ncast into the foreground.
+- Open the cats.mp4 video in a visible media player.
+- Visibly interact with Cast, Receive, Start listening, Accept and Stop.
+- Show the actual received video.
+- Show relevant connection and media statistics.
 
-- README.md
-- CHANGELOG.md
-- docs/DOCUMENTATION.md
-- docs/ARCHITECTURE.md
-- All platform build guides
-- Installation instructions
-- Security documentation
-- Interoperability matrix
-- Release engineering documentation
-- Mermaid architecture diagrams
+On Nuxel:
 
-Preserve `./ncast-logo.png` in the README.
+- Launch the actual graphical Ncast application inside the active graphical user session.
+- Do not launch the GUI as root merely because SSH uses root.
+- Discover the correct graphical user, Wayland socket, runtime directory and D-Bus session.
+- Open the cats.mp4 video in a visible media player.
+- Make the receiving application visible on the physical phone display.
+- Perform visible graphical interactions wherever supported.
+
+Use SSH for orchestration, diagnostics, deployment and launching graphical applications in the existing user session.
+
+Do not substitute:
+
+- Headless receivers.
+- Fake GUI demonstrations.
+- Synthetic screenshots.
+- Loopback-only tests.
+- Test-pattern-only results.
+- CLI-only casting.
+- A successful network handshake without actual decoded video.
+- Direct SCP transfer followed by local playback presented as casting.
+
+Headless diagnostics are permitted as supplementary debugging tools, but never as substitutes for the foreground acceptance tests.
+
+---
+
+## 5. Phase 0 — Repository preparation
+
+Before making changes:
+
+1. Fetch the latest repository state and tags.
+2. Inspect main and v0.2.5.
+3. Check for existing uncommitted changes.
+4. Preserve all unrelated owner changes.
+5. Create a dedicated feature branch from current main:
+
+```bash
+git fetch origin --tags
+git switch -c cs/ncast-two-way-casting-penguin origin/main
+```
+
+If the branch already exists, inspect and safely resume it.
+
+Deep-analyze the following components before testing:
+
+- ncast-app
+- ncast-media
+- ncast-session
+- ncast-security
+- ncast-discovery
+- ncast-transport
+- ncast-send
+- ncast-recv
+- Nuxel packaging
+- macOS packaging
+- Release workflows
+- Existing qualification documentation
+
+Understand the actual implementation rather than relying solely on README claims.
 
 Create:
 
-`./docs/OWNER-TEST-v0.2.1.md`
+```text
+docs/TWO-WAY-CASTING-QUALIFICATION.md
+```
 
-Include exact installation instructions, pairing procedures, casting instructions and troubleshooting steps for all supported platforms.
+Use this document as the continuously updated mission log.
 
-## FINAL GIT AND RELEASE PROCEDURE
+---
 
-After all mandatory functional acceptance criteria pass:
+## 6. Phase 1 — Device and runtime preflight
 
-1. Git add all intended changes.
-2. Commit everything.
-3. Push to `cs/ncast-first-cast-v0.2.0`.
-4. Create or update the PR targeting main.
-5. Monitor every required CI check.
-6. Fix all failures.
-7. Merge the PR into main after successful qualification.
-8. Verify the merged main commit.
-9. Create the annotated `v0.2.1` tag.
-10. Push the tag.
-11. Verify that the release workflow has actually triggered.
-12. Monitor every release build until completion.
-13. Investigate and fix any failures.
-14. Verify all seven installers.
-15. Verify package architectures, versions, runtime dependencies, signatures and SHA256 checksums.
-16. Publish the verified GitHub prerelease.
+### macOS preflight
 
-Expected mandatory assets:
+Verify:
 
-- ncast-0.2.1-linux-rpm-x86_64.rpm
-- ncast-0.2.1-linux-rpm-arm64.rpm
-- ncast-0.2.1-nuxel-arm64.rpm
-- ncast-0.2.1-windows-x86_64-setup.exe
-- ncast-0.2.1-macos-arm64.dmg
-- ncast-0.2.1-macos-x86_64.dmg
-- ncast-0.2.1-android.apk
-- SHA256SUMS
-- release-manifest.json
-- sbom.json
+- Apple Silicon architecture.
+- Installed Ncast version.
+- GStreamer runtime availability.
+- Bundled GStreamer plugin discovery.
+- WebRTC and ICE support.
+- VP8 encoding and decoding.
+- H.264 encoding and decoding.
+- Opus encoding and decoding.
+- Screen capture availability.
+- System audio capture availability.
+- Microphone permissions.
+- Screen Recording permissions.
+- Accessibility permissions where required.
+- Local network access.
+- ZeroTier connectivity.
+- Available media players.
+- cats.mp4 video and audio properties.
 
-Do not overwrite existing published tags.
+Inspect the video using ffprobe or an equivalent tool.
 
-Do not bypass failing CI.
+Download the official v0.2.5 ARM64 DMG if necessary:
 
-Do not stop after merging.
+```text
+https://github.com/illdynamics/ncast/releases/download/v0.2.5/ncast-0.2.5-macos-arm64.dmg
+```
 
-Do not stop after triggering the release.
+Verify its SHA-256 checksum against the published release manifest.
 
-Do not stop while mandatory release builds are running.
+Install the application into `/Applications`.
 
-Do not report working casting if actual media transmission remains broken.
+If quarantine prevents execution, remove quarantine only from the verified Ncast application:
 
-## FINAL DEFINITION OF DONE
+```bash
+xattr -dr com.apple.quarantine /Applications/Ncast.app
+```
 
-Ncast v0.2.1 must be classified as:
+Open the application visibly:
 
-**READY_FOR_OWNER_BETA_TEST**
+```bash
+open -a Ncast
+```
 
-Only use this classification when mandatory functional software tests pass, actual casting is implemented and every required installer has been successfully built, published and verified.
+Inspect the actual application bundle to determine the correct packaged binary paths and environment variables.
 
-Create the final `NCAST-FIRST-CAST-REPORT.md` containing test results, release URLs, download links, signing status, known limitations and remaining physical hardware tests.
+### Nuxel preflight
 
-If genuinely blocked, document the blocker rather than fabricating success.
+Verify:
 
-ONE PROTOCOL.
+- SSH connectivity.
+- Nuxel version.
+- CPU architecture.
+- Available RAM and storage.
+- Installed Ncast version.
+- Active Wayland compositor.
+- Active graphical user session.
+- PipeWire availability.
+- WirePlumber availability.
+- Screen-capture portal availability.
+- wlroots capture protocol availability.
+- GStreamer plugins.
+- WebRTC and ICE support.
+- VP8 and H.264 support.
+- Opus support.
+- Audio playback and capture routes.
+- GPU acceleration.
+- Available media players.
+- ZeroTier interface and routes.
+- cats.mp4 location and media properties.
 
-REAL CASTING.
+Download and verify the official Nuxel ARM64 RPM:
 
-ALL SUPPORTED PLATFORMS.
+```text
+https://github.com/illdynamics/ncast/releases/download/v0.2.5/ncast-0.2.5-nuxel-arm64.rpm
+```
 
-PENGUIN HAPPINESS.
+Install or upgrade Ncast using the appropriate package manager.
 
-NO BS.
+Do not force installation using `--nodeps`.
 
-START NOW.
+Do not replace working Nuxel graphics, compositor, audio or telephony components unnecessarily.
+
+Preserve the existing ButterSmooth graphics stack.
+
+### Runtime self-tests
+
+Run VP8 and H.264 media self-tests on both devices using the actual installed binaries.
+
+For example, where supported:
+
+```bash
+ncast-recv --selftest --codec vp8 --timeout 40
+ncast-recv --selftest --codec h264 --timeout 40
+```
+
+Record:
+
+- Decoded video buffers.
+- Changing video frames.
+- Decoded audio buffers.
+- Resolution.
+- Runtime errors.
+- Missing plugins.
+- Authentication status.
+
+Fix any runtime failure before starting cross-device qualification.
+
+---
+
+## 7. Phase 2 — ZeroTier network qualification
+
+The primary network for this mission is ZeroTier.
+
+Discover the MacBook's actual ZeroTier IP address. Do not assume it.
+
+Verify bidirectional network connectivity between:
+
+```text
+MacBook ZeroTier IP ↔ 10.11.12.99
+```
+
+Check:
+
+- Interface selection.
+- Routing tables.
+- TCP connectivity.
+- UDP connectivity.
+- Ncast signaling port 47878.
+- Negotiated WebRTC media traffic.
+- ICE candidate selection.
+- Selected candidate pair.
+- Firewall restrictions.
+- Packet loss.
+- Round-trip latency.
+- MTU-related problems.
+
+Ensure that the Ncast connection actually uses ZeroTier rather than silently falling back to the physical LAN.
+
+If the pairing token advertises an incorrect network address, use the manual endpoint override while preserving the original receiver fingerprint and pairing secret.
+
+If necessary, improve Ncast to allow explicit selection of the listening interface and advertised pairing address.
+
+Never log complete pairing tokens.
+
+Do not expose the receiver to the public internet.
+
+---
+
+## 8. Phase 3 — Test 01: Nuxel → MacBook
+
+### 3.1 Prepare macOS as receiver
+
+1. Open Ncast visibly on the MacBook.
+2. Select Receive.
+3. Configure the listening port.
+4. Press Start listening.
+5. Generate a fresh pairing token.
+6. Ensure the advertised endpoint is reachable through ZeroTier.
+7. Keep the receiver window visible.
+
+### 3.2 Prepare Nuxel as sender
+
+1. Open Ncast visibly on Nuxel.
+2. Select Cast.
+3. Supply the MacBook receiver's pairing token.
+4. Select the MacBook ZeroTier endpoint if necessary.
+5. Configure the initial diagnostic settings:
+
+```text
+Source: Test pattern
+Resolution: 1280 × 720
+Frame rate: 30 FPS
+Codec: VP8
+Bitrate: 2500 kbps
+Audio: Test tone
+```
+
+6. Press Cast.
+7. Accept the incoming request visibly on macOS.
+
+### 3.3 Diagnostic acceptance
+
+Confirm:
+
+- Successful authentication.
+- Receiver consent.
+- Verified session transcript.
+- Connected ICE state.
+- Established encrypted media transport.
+- Changing video frames visible on the MacBook.
+- Audible test audio.
+- Correct resolution.
+- Stable transmission.
+
+Run for at least 60 seconds.
+
+If anything fails, stop and repair it before continuing.
+
+### 3.4 Actual cats.mp4 casting
+
+Stop the diagnostic session cleanly.
+
+On Nuxel:
+
+1. Open the actual cats.mp4 file in a graphical media player.
+2. Configure Ncast for real screen capture.
+3. Configure actual media/system audio capture.
+4. Start a fresh authenticated casting session.
+5. Play the video visibly on Nuxel.
+6. Observe the same video appearing on the MacBook.
+
+The MacBook must receive the video through Ncast, not through local file playback.
+
+Perform visible playback interactions:
+
+- Play.
+- Pause.
+- Resume.
+- Seek forward.
+- Seek backward.
+- Fullscreen playback.
+- Return from fullscreen.
+
+Verify that the received stream reflects these interactions.
+
+The received audio must originate from the playing video, not from a microphone recording the phone's speaker and not from a synthetic test tone.
+
+If the supplied MP4 has no audio track, document that fact and use an additional known audiovisual test clip for audio qualification.
+
+### 3.5 Nuxel screen capture repair requirements
+
+If real screen capture fails, investigate:
+
+- PipeWire screen-capture nodes.
+- Portal ScreenCast integration.
+- Wayland permissions.
+- Phoc compatibility.
+- wlroots screencopy support.
+- DMA-BUF capture compatibility.
+- Pixel formats and strides.
+- Capture frame timing.
+- Portrait and landscape transformations.
+- Hardware versus software encoding.
+
+Implement a reliable Nuxel-compatible capture backend if required.
+
+Prefer standard interfaces and preserve existing compositor stability.
+
+Do not claim success simply because a PipeWire element exists.
+
+### 3.6 Nuxel system audio repair requirements
+
+If video arrives without actual movie audio, inspect:
+
+- PipeWire playback streams.
+- Sink monitor sources.
+- WirePlumber routing.
+- PulseAudio-compatible monitor devices.
+- GStreamer audio capture source selection.
+- Opus encoding and decoding.
+- Audio timestamps.
+- Sample rates and channel layouts.
+
+Implement an explicit system/playback audio capture option if the current application only captures microphone input.
+
+Keep microphone capture and system audio capture distinct.
+
+Avoid acoustic feedback.
+
+### 3.7 Codec and stability qualification
+
+Repeat actual video casting using:
+
+- VP8 at 720p30.
+- H.264 at 720p30.
+- VP8 at 1080p30.
+- H.264 at 1080p30.
+
+Begin at conservative bitrates and increase where stable.
+
+Run the best-performing configuration for at least 10 continuous minutes.
+
+Do not claim 1080p support if the stream silently falls back to 720p.
+
+If the source video is shorter than the test duration, loop it visibly.
+
+Only proceed to Phase 4 after the primary Nuxel → MacBook audiovisual casting test passes.
+
+---
+
+## 9. Phase 4 — Test 02: MacBook → Nuxel
+
+Reverse the device roles.
+
+### 4.1 Prepare Nuxel as receiver
+
+1. Stop all previous casting sessions.
+2. Open Ncast visibly on the Nuxel display.
+3. Select Receive.
+4. Press Start listening.
+5. Generate a fresh pairing token.
+6. Verify that the receiver advertises `10.11.12.99` or use the correct manual endpoint.
+
+### 4.2 Prepare macOS as sender
+
+1. Open Ncast visibly on the MacBook.
+2. Select Cast.
+3. Supply the Nuxel receiver's pairing token.
+4. Select the initial VP8 720p30 diagnostic configuration.
+5. Press Cast.
+6. Accept the incoming request visibly on Nuxel.
+
+Verify actual changing test frames and audible test audio.
+
+Run for at least 60 seconds.
+
+### 4.3 Actual cats.mp4 casting
+
+On the MacBook:
+
+1. Open `~wicked/cats.mp4` in a visible graphical media player.
+2. Configure Ncast for real screen capture.
+3. Configure actual system/playback audio capture.
+4. Establish a fresh casting session.
+5. Play the video.
+6. Observe the received video on the physical Nuxel display.
+
+Perform:
+
+- Play.
+- Pause.
+- Resume.
+- Seek forward.
+- Seek backward.
+- Fullscreen playback.
+- Window movement.
+- Return from fullscreen.
+
+Verify the received stream follows the sender.
+
+### 4.4 macOS screen capture repair requirements
+
+If capture fails, investigate:
+
+- Screen Recording permissions.
+- TCC authorization.
+- Application bundle identity.
+- GStreamer avfvideosrc.
+- ScreenCaptureKit availability.
+- Display and window selection.
+- Retina resolution scaling.
+- Pixel format conversion.
+- Frame timing.
+- Packaged runtime plugin availability.
+
+Implement a reliable modern macOS screen capture backend where necessary.
+
+If ScreenCaptureKit is the appropriate solution, implement it with correct availability checks and application permission handling.
+
+Do not bypass macOS privacy protections.
+
+### 4.5 macOS system audio repair requirements
+
+If actual playback audio is missing:
+
+- Determine whether the current audio source is microphone-only.
+- Investigate native system audio capture using supported macOS APIs.
+- Implement a proper system audio capture path.
+- Verify timestamps and audiovisual synchronization.
+- Ensure the receiving Nuxel device plays the actual movie audio.
+
+Do not install an unnecessary third-party virtual audio driver if a supported native solution is available.
+
+### 4.6 Nuxel receiver optimization
+
+Investigate:
+
+- GStreamer decoder selection.
+- GUI rendering.
+- RGBA frame copying.
+- GPU texture uploads.
+- Wayland presentation.
+- Frame pacing.
+- Portrait and landscape rendering.
+- Audio output routing.
+- CPU utilization.
+- Memory usage.
+- Thermal behavior.
+
+Preserve the existing Nuxel graphics acceleration and compositor functionality.
+
+Optimize bottlenecks where justified by measured evidence.
+
+Do not make speculative kernel modifications.
+
+### 4.7 Codec and stability qualification
+
+Repeat:
+
+- VP8 at 720p30.
+- H.264 at 720p30.
+- VP8 at 1080p30.
+- H.264 at 1080p30.
+
+Run the best-performing configuration for at least 10 continuous minutes.
+
+---
+
+## 10. Phase 5 — Autonomous fix-and-retry loop
+
+For every failed test, follow this mandatory loop:
+
+```text
+TEST
+  ↓
+FAILURE?
+  ├── NO → Record evidence → Continue
+  └── YES
+       ↓
+       Collect logs and diagnostics
+       ↓
+       Identify root cause
+       ↓
+       Implement proper fix
+       ↓
+       Build and run automated tests
+       ↓
+       Package and deploy
+       ↓
+       Restart foreground application
+       ↓
+       Repeat failed physical test
+       ↓
+       Run regression tests
+```
+
+Never mark a failed test as passed.
+
+Never hide errors behind fallback behavior.
+
+Never weaken authentication or encryption to establish connectivity.
+
+If the same failure occurs repeatedly, change the diagnostic approach rather than endlessly repeating the same commands.
+
+Only request owner assistance when a genuine external blocker requires physical interaction or protected OS permission.
+
+---
+
+## 11. Phase 6 — Reliability and regression testing
+
+Once both primary casting directions work, test:
+
+- Stop casting from the sender.
+- Stop receiving from the receiver.
+- Immediate reconnection.
+- Three consecutive sessions without restarting the application.
+- Switching between sender and receiver roles.
+- Receiver consent denial.
+- Invalid pairing token rejection.
+- Expired pairing token rejection.
+- Incorrect receiver fingerprint rejection.
+- Network interruption and clean recovery.
+- Application closure during an active session.
+- Audio continuing correctly after pause and resume.
+- Video continuing correctly after pause and resume.
+- No stale frames from previous sessions.
+- No orphaned processes.
+- No stuck network listeners.
+- No microphone or screen capture remaining active after Stop.
+- No significant memory growth across repeated sessions.
+
+If automatic reconnection is not implemented, verify clean manual reconnection and document that limitation accurately.
+
+Review and fix any encountered issues involving:
+
+- Blocking session cleanup.
+- Sender connection cancellation.
+- Incorrect interface selection.
+- Stale receiver consent.
+- Media exposure before transcript verification.
+- Unbounded queues.
+- Audio/video synchronization.
+- Incorrect application status reporting.
+
+Do not introduce unrelated features during this mission.
+
+---
+
+## 12. Phase 7 — Performance measurements
+
+Collect actual measurements for both directions.
+
+For every tested configuration, record:
+
+- Sender device.
+- Receiver device.
+- Network interface.
+- Selected ICE candidate pair.
+- Video codec.
+- Audio codec.
+- Configured resolution.
+- Actual decoded resolution.
+- Configured FPS.
+- Actual measured FPS where available.
+- Configured bitrate.
+- Actual network bitrate.
+- Packet loss.
+- Jitter.
+- Network RTT.
+- Estimated or measured end-to-end latency.
+- Dropped frames.
+- CPU utilization on both devices.
+- RAM consumption on both devices.
+- Nuxel thermal measurements.
+- Test duration.
+- Audio quality.
+- Visual quality.
+- Errors and warnings.
+
+Do not invent metrics.
+
+If a metric cannot be measured, report NOT MEASURED and explain why.
+
+Target:
+
+- Stable 720p30 audiovisual casting in both directions.
+- Stable 1080p30 where hardware and network permit.
+- Correct playback audio.
+- No persistent freezing.
+- No major audiovisual desynchronization.
+- No application crashes.
+- Clean session termination.
+- Repeatable connection establishment.
+
+Prioritize reliability over maximum resolution or bitrate.
+
+---
+
+## 13. Phase 8 — Evidence collection
+
+Create a structured local evidence directory:
+
+```text
+qualification/two-way-casting/
+├── macos/
+├── nuxel/
+├── network/
+├── screenshots/
+├── logs/
+├── measurements/
+└── summary.md
+```
+
+Collect evidence of:
+
+- Both applications running visibly.
+- Actual cats.mp4 playback on the sender.
+- Actual received video on the receiver.
+- Successful authenticated session state.
+- Changing decoded frames.
+- Decoded audio.
+- Selected ZeroTier network path.
+- Successful stop and reconnect operations.
+
+Where possible, capture timestamped screenshots of both devices during active casting.
+
+Do not commit private video files, unredacted pairing tokens, private keys or sensitive raw logs.
+
+Include only sanitized evidence in Git.
+
+The final report must distinguish:
+
+- Automated test results.
+- Physical device test results.
+- Visual confirmation.
+- Audio verification.
+- Owner-confirmed observations.
+- Unverified assumptions.
+
+If audible quality cannot be independently verified by automation, ask the owner to confirm what they hear while the test is visibly running.
+
+---
+
+## 14. Phase 9 — Release workflow repair
+
+Fix the known v0.2.5 publishing assertion bug:
+
+```text
+Unknown JSON field: "isLatest"
+```
+
+Replace the unsupported GitHub CLI field with supported release metadata and the REST latest-release endpoint.
+
+For example:
+
+```bash
+test "$(gh release view "$V" \
+  --json isDraft,isPrerelease \
+  --jq '(.isDraft | not) and (.isPrerelease | not)')" = true
+
+test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+  --jq '.tag_name')" = "$V"
+```
+
+Validate the workflow syntax.
+
+Do not delete or overwrite the published v0.2.5 release.
+
+---
+
+## 15. Phase 10 — Final repository cleanup
+
+After both casting directions pass:
+
+1. Run the complete Rust workspace test suite.
+2. Run formatting checks.
+3. Run Clippy.
+4. Run native interoperability tests.
+5. Run relevant platform packaging tests.
+6. Check for security regressions.
+7. Review the complete Git diff.
+8. Remove temporary debugging code.
+9. Remove sensitive information.
+10. Update relevant documentation.
+11. Update README with accurately qualified capabilities.
+12. Update troubleshooting and installation instructions.
+13. Complete `docs/TWO-WAY-CASTING-QUALIFICATION.md`.
+14. Commit the fixes and qualification documentation to the feature branch.
+
+Do not version-bump, merge into main, create a release tag or publish a new release without separate owner approval.
+
+Leave both devices running the final successfully tested builds.
+
+---
+
+## 16. Mandatory final acceptance matrix
+
+Report the following with PASS, FAIL, BLOCKED or NOT TESTED.
+
+| Test | Result |
+|---|---|
+| macOS packaged runtime | |
+| Nuxel packaged runtime | |
+| ZeroTier bidirectional connectivity | |
+| Nuxel → Mac test pattern | |
+| Nuxel → Mac real cats.mp4 video | |
+| Nuxel → Mac actual playback audio | |
+| Nuxel → Mac VP8 720p30 | |
+| Nuxel → Mac H.264 720p30 | |
+| Nuxel → Mac VP8 1080p30 | |
+| Nuxel → Mac H.264 1080p30 | |
+| Nuxel → Mac 10-minute stability | |
+| Mac → Nuxel test pattern | |
+| Mac → Nuxel real cats.mp4 video | |
+| Mac → Nuxel actual playback audio | |
+| Mac → Nuxel VP8 720p30 | |
+| Mac → Nuxel H.264 720p30 | |
+| Mac → Nuxel VP8 1080p30 | |
+| Mac → Nuxel H.264 1080p30 | |
+| Mac → Nuxel 10-minute stability | |
+| Sender Stop | |
+| Receiver Stop | |
+| Repeated reconnection | |
+| Role switching | |
+| Authentication regression tests | |
+| Resource cleanup | |
+| Release workflow assertion fix | |
+| Full automated regression suite | |
+
+---
+
+## 17. Definition of mission success
+
+The primary mission is successful ONLY when:
+
+- The actual cats.mp4 video plays on Nuxel and is visibly received on the MacBook through Ncast.
+- The actual cats.mp4 video plays on the MacBook and is visibly received on Nuxel through Ncast.
+- Actual video playback audio is transmitted in both directions.
+- Both sessions use authenticated and encrypted media transport.
+- Both sessions are proven to use ZeroTier.
+- Both directions sustain stable 720p30 casting.
+- Both directions pass the 10-minute stability test.
+- Both applications can stop and reconnect cleanly.
+- All encountered primary casting blockers are fixed.
+- Fixes are persistent in the source code and installed builds.
+- The owner can visibly observe the graphical casting process.
+
+Higher resolutions are secondary qualification targets and must be reported separately.
+
+No simulated success.
+No fake media.
+No silent fallback to local playback.
+No claiming that a handshake equals casting.
+No claiming that microphone audio equals system audio.
+No stopping at the first fixable blocker.
+
+**Two physical devices. Two directions. Real cats. Real video. Real audio. ZeroTier. Penguin happiness.**
+
+BEGIN EXECUTION NOW.
+
+connect to nuxel over ssh root@10.11.12.99 using privkey ~wicked/.ssh/wicked_wqn_id_rsa and make sure the latest v0.2.5 Ncast is installed its located on nuxel at ~/ncast-0.2.5-nuxel-arm64.rpm, then make sure the application logo everywhere and on nuxel is ./ncast-logo.png be sure to double check the firewall on nuxel to be allowing this, also if Ncast needs some capabilities or permissions allow that. also Ncast does NOT open at the moment on Nuxel, make sure it works open it in fro
+nt of my physically on the phone so I can see it. then start testing please and if the screen is locked from nuxel the fallback pin to unlock is 3838 you are allowed to control my mac and nuxel. and bear in mind nuxel is a custom mobile linux OS based on fedora and looks like windows ignore that that is spoofing. install any tools required for debugging if needed like tshark, add any missing permissions or anything required just make it work.

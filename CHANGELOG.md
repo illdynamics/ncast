@@ -2,7 +2,21 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
-## v0.2.5 (unreleased) — full cast parity preparation
+## v0.2.6 (2026-12-12) — two-way casting (macOS ↔ Nuxel)
+
+- Achieve bidirectional live screen casting between macOS and Nuxel, with the
+  fixes from the two-way casting qualification (session consent isolation,
+  sender media-error propagation, macOS bind/resume handling and media engine
+  changes) merged from `cs/ncast-two-way-casting-penguin`.
+- Nuxel packaging: launcher script, desktop file and spec updates so the app
+  starts correctly from the desktop entry.
+- Record two-way casting qualification evidence and logs under
+  `qualification/two-way-casting/`.
+- Bump the authoritative version and every platform metadata representation to
+  `v0.2.6`, including the Rust workspace/lockfile, RPM specs, AppStream,
+  macOS bundle, Windows installer, Android `versionName`/`versionCode` (7) and
+  iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` (7).
+
 
 - Isolate receiver consent decisions per request; cancel pending consent on Stop.
 - Reject sender media errors in diagnostic exit status.

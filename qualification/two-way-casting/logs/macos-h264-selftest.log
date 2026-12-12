@@ -1,0 +1,3 @@
+
+(<unknown>:14701): GStreamer-GL-WARNING **: 10:30:21.842: An NSApplication needs to be running on the main thread to ensure correct behaviour on macOS. Use gst_macos_main() or call [NSApplication sharedApplication] in your code before using this element.
+selftest ok: video_buffers=100 audio_buffers=161 changed_frames=34 width=640 height=360

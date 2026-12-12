@@ -1,7 +1,7 @@
 %global appname ncast
 %define debug_package %{nil}
 Name:           ncast
-Version:        0.2.5
+Version:        0.2.6
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks (Nuxel)
 License:        Proprietary
@@ -39,6 +39,7 @@ Requires:       gstreamer1-plugins-bad-free >= 1.26
 Requires:       gstreamer1-plugin-openh264
 Requires:       libnice-gstreamer1
 Requires:       pipewire-gstreamer
+Requires:       pulseaudio-utils
 
 %description
 Ncast is an independent, local-first casting system that runs over ordinary
@@ -62,6 +63,7 @@ cargo build --release --locked -p ncast-app -p ncast-daemon -p ncast-cli -p ncas
 
 %install
 install -d %{buildroot}%{_bindir}
+install -m 0755 packaging/nuxel/ncast-launch %{buildroot}%{_bindir}/ncast-launch
 install -m 0755 target/release/ncast-app %{buildroot}%{_bindir}/ncast-app
 install -m 0755 target/release/ncastd %{buildroot}%{_bindir}/ncastd
 install -m 0755 target/release/ncastctl %{buildroot}%{_bindir}/ncastctl
@@ -84,6 +86,7 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %files
 %license LICENSE
 %{_bindir}/ncast-app
+%{_bindir}/ncast-launch
 %{_bindir}/ncastd
 %{_bindir}/ncastctl
 %{_bindir}/ncast-recv
@@ -94,8 +97,8 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
-* Fri Dec 11 2026 Ncast contributors - 0.2.5-1
-- Prepare shared session and Android parity; physical qualification pending.
+* Sat Dec 12 2026 Ncast contributors - 0.2.6-1
+- Two-way casting fixes, Nuxel launcher/desktop integration and qualification evidence.
 
 * Fri Dec 11 2026 Ncast contributors - 0.2.4-1
 - Add iOS to the combined release matrix and rename Linux DEB/RPM targets.

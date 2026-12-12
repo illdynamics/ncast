@@ -97,10 +97,20 @@ if [ "$GSTREAMER_FRAMEWORK" -eq 1 ]; then
   cp -Lf "$GST_LIB_DIR"/*.dylib "$CONTENTS/Frameworks/" 2>/dev/null || true
 fi
 COPIED=0
+# Ship the native Ncast media path, rather than every plugin installed on the
+# build host (Python and both GTK versions otherwise enter the scanner process).
+MEDIA_PLUGINS=(app applemedia audioconvert audioresample audiotestsrc autodetect
+  coreelements dtls nice openh264 opus osxaudio osxvideo playback rtp rtpmanager
+  srtp typefindfunctions videoconvertscale videoparsersbad videotestsrc vpx
+  webrtc x264 libav)
 for d in "${PLUGIN_DIRS[@]}"; do
   if [ -d "$d" ]; then
-    cp -Lf "$d"/*.dylib "$CONTENTS/Resources/gstreamer-1.0/" 2>/dev/null || true
-    COPIED=1
+    for plugin in "${MEDIA_PLUGINS[@]}"; do
+      if [ -f "$d/libgst${plugin}.dylib" ]; then
+        cp -Lf "$d/libgst${plugin}.dylib" "$CONTENTS/Resources/gstreamer-1.0/"
+        COPIED=1
+      fi
+    done
   fi
 done
 if [ "$COPIED" -ne 1 ]; then

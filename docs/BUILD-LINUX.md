@@ -62,7 +62,7 @@ packaging/debian/build-deb.sh arm64
 ```
 
 The script builds the complete desktop/native binary set and writes
-`dist/ncast-0.2.5-linux-deb-<arch>.deb`. The resulting package can be inspected
+`dist/ncast-0.2.6-linux-deb-<arch>.deb`. The resulting package can be inspected
 with `dpkg-deb -I` / `dpkg-deb -c` and installed with `sudo apt install ./…`.
 
 ## RPM
@@ -75,7 +75,7 @@ packaging/fedora/build-rpm.sh arm64
 
 The script archives the committed tree, builds in `rpmbuild`, selects the newly
 built main package, and writes
-`dist/ncast-0.2.5-linux-rpm-<arch>.rpm`.
+`dist/ncast-0.2.6-linux-rpm-<arch>.rpm`.
 
 ## Screen capture
 

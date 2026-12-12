@@ -1,0 +1,26 @@
+      .--.       ███╗   ██╗██╗   ██╗██╗  ██╗███████╗██╗
+     |o_o |      ████╗  ██║██║   ██║╚██╗██╔╝██╔════╝██║
+     |:_/ |      ██╔██╗ ██║██║   ██║ ╚███╔╝ █████╗  ██║
+    //   \ \     ██║╚██╗██║██║   ██║ ██╔██╗ ██╔══╝  ██║
+   (|     | )    ██║ ╚████║╚██████╔╝██╔╝ ██╗███████╗███████╗
+  /'\_   _/`\    ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝
+  \___)=(___/
+
+                  Mobile Linux for Control Freaks
+[<0000000000000000>] __switch_to+0xe4/0x160
+[<0000000000000000>] __wait_rcu_gp+0x1f8/0x220
+[<0000000000000000>] synchronize_rcu+0xa0/0xb4
+[<0000000000000000>] input_close_device+0x90/0xa4
+[<0000000000000000>] evdev_release+0xf4/0x120
+[<0000000000000000>] __fput+0x9c/0x1e0
+[<0000000000000000>] ____fput+0xc/0x14
+[<0000000000000000>] task_work_run+0xc0/0xf0
+[<0000000000000000>] do_notify_resume+0xec/0x2d0
+[<0000000000000000>] work_pending+0x8/0x10
+[<0000000000000000>] 0xffffffffffffffff
+0-7
+cat: /proc/sys/kernel/rcu_expedited: No such file or directory
+Unit phoc.service could not be found.
+0::/system.slice/nuxel-wayland.service
+awk: cmd. line:1:  ~ /D/
+awk: cmd. line:1:  ^ syntax error

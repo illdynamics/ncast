@@ -69,6 +69,7 @@ enum SourceArg {
 enum AudioArg {
     Test,
     Mic,
+    System,
     None,
 }
 
@@ -170,6 +171,7 @@ fn run(cli: &Cli) -> Result<(), String> {
     media.audio_source = match cli.audio {
         AudioArg::Test => AudioSourceKind::Test,
         AudioArg::Mic => AudioSourceKind::Microphone,
+        AudioArg::System => AudioSourceKind::System,
         AudioArg::None => AudioSourceKind::None,
     };
     media.width = cli.width;

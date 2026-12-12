@@ -1,0 +1,36 @@
+{
+    "programs": [
+
+    ],
+    "stream_groups": [
+
+    ],
+    "streams": [
+        {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 720,
+            "height": 1280,
+            "r_frame_rate": "30/1"
+        },
+        {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "44100",
+            "channels": 2,
+            "r_frame_rate": "0/0"
+        }
+    ],
+    "format": {
+        "duration": "8.798957"
+    }
+}
+31	alsa_output.hw_0_1	PipeWire	s16le 2ch 48000Hz	RUNNING
+31	alsa_output.hw_0_1.monitor	PipeWire	s16le 2ch 48000Hz	RUNNING
+   Compiling glib-macros v0.20.12
+   Compiling gstreamer-base-sys v0.25.4
+   Compiling gstreamer-sdp-sys v0.25.4
+   Compiling futures-macro v0.3.34
+   Compiling glib-macros v0.22.11
+   Compiling thiserror-impl v2.0.21
+   Compiling gstreamer-app-sys v0.25.4
