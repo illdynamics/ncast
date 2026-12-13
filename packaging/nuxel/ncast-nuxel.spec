@@ -64,11 +64,11 @@ cargo build --release --locked -p ncast-app -p ncast-daemon -p ncast-cli -p ncas
 %install
 install -d %{buildroot}%{_bindir}
 install -m 0755 packaging/nuxel/ncast-launch %{buildroot}%{_bindir}/ncast-launch
-install -m 0755 target/release/ncast-app %{buildroot}%{_bindir}/ncast-app
-install -m 0755 target/release/ncastd %{buildroot}%{_bindir}/ncastd
-install -m 0755 target/release/ncastctl %{buildroot}%{_bindir}/ncastctl
-install -m 0755 target/release/ncast-recv %{buildroot}%{_bindir}/ncast-recv
-install -m 0755 target/release/ncast-send %{buildroot}%{_bindir}/ncast-send
+install -m 0755 "${CARGO_TARGET_DIR:-target}"/release/ncast-app %{buildroot}%{_bindir}/ncast-app
+install -m 0755 "${CARGO_TARGET_DIR:-target}"/release/ncastd %{buildroot}%{_bindir}/ncastd
+install -m 0755 "${CARGO_TARGET_DIR:-target}"/release/ncastctl %{buildroot}%{_bindir}/ncastctl
+install -m 0755 "${CARGO_TARGET_DIR:-target}"/release/ncast-recv %{buildroot}%{_bindir}/ncast-recv
+install -m 0755 "${CARGO_TARGET_DIR:-target}"/release/ncast-send %{buildroot}%{_bindir}/ncast-send
 
 install -d %{buildroot}%{_datadir}/applications
 install -m 0644 packaging/nuxel/org.ncast.Ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
@@ -86,6 +86,11 @@ install -d %{buildroot}%{_datadir}/icons/hicolor/128x128/apps
 install -m 0644 assets/icons/hicolor/128x128/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/ncast.png
 install -d %{buildroot}%{_datadir}/icons/hicolor/64x64/apps
 install -m 0644 assets/icons/hicolor/64x64/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/ncast.png
+
+# Nuxel Home's registry resolves iconAsset under its shared web asset root.
+# The desktop icon theme alone does not populate that launcher tile.
+install -d %{buildroot}%{_datadir}/nuxel/assets/app-icons/128
+install -m 0644 assets/icons/hicolor/128x128/apps/ncast.png %{buildroot}%{_datadir}/nuxel/assets/app-icons/128/ncast-appicon.png
 
 install -d %{buildroot}%{_datadir}/licenses/%{name}
 install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
@@ -105,6 +110,7 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/128x128/apps/ncast.png
 %{_datadir}/icons/hicolor/64x64/apps/ncast.png
 %{_datadir}/pixmaps/ncast.png
+%{_datadir}/nuxel/assets/app-icons/128/ncast-appicon.png
 
 %changelog
 * Sun Dec 13 2026 Ncast contributors - 0.2.7-1
