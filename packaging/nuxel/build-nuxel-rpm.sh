@@ -27,7 +27,7 @@ rpmbuild \
 OUT="$REPO_ROOT/dist"
 mkdir -p "$OUT"
 SRC="$(find "$TOP/RPMS" -name "ncast-${VERSION}-*.rpm" \
-  ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*src.rpm' | head -n1)"
+  ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*src.rpm' -print -quit)"
 if [ -z "$SRC" ]; then
   echo "rpmbuild produced no main package" >&2
   exit 1

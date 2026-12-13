@@ -1,0 +1,66 @@
+# Platform parity — v0.2.8
+
+Truthful capability matrix for the v0.2.8 release. Each OS/architecture lists
+real backend/API, and each capability is marked by *verification status*:
+
+- **IMPLEMENTED** — source path exists and builds on the target.
+- **BUILD TESTED** — the target artifact compiled and packaged (CI or local).
+- **INTEROP TESTED** — media actually exchanged between processes/targets.
+- **PHYSICAL PASS** — real device foreground test completed with evidence.
+- **OS LIMITATION** — the platform cannot do this (genuine restriction).
+- **BLOCKED** — implementation path exists but runtime/device access is not
+  available in this environment.
+- **NOT RUN** — no authorized host/device was available to exercise it.
+
+This documents *verification status* separately from *implementation status*,
+because a green build is not feature parity and a preview UI is not a cast.
+
+## Shared protocol and state machine
+
+Every platform uses the same `ncast-security` identity/pairing/trust code,
+`ncast-session` authenticated signaling/consent state machine, and
+`ncast-transport`/`ncast-media` (desktop GStreamer) or mobile-native media.
+There is one protocol; no platform has its own incompatible pairing or an
+unauthenticated media path.
+
+| Capability | macOS ARM64 | macOS Intel | Nuxel ARM64 | Linux x86_64 | Linux ARM64 | Windows x86_64 | Android | iOS |
+|---|---|---|---|---|---|---|---|---|
+| Cast (screen) | IMPLEMENTED/INTEROP | IMPLEMENTED/BUILD | IMPLEMENTED/PHYSICAL | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED/NOT RUN | IMPLEMENTED (stub)/BLOCKED | IMPLEMENTED (stub)/BLOCKED |
+| Receive (render + audio) | IMPLEMENTED/PHYSICAL | IMPLEMENTED/BUILD | IMPLEMENTED/PHYSICAL | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED/NOT RUN | IMPLEMENTED (stub)/BLOCKED | IMPLEMENTED (stub)/BLOCKED |
+| System playback capture | ScreenCaptureKit | ScreenCaptureKit | Pulse monitor | PipeWire/ALSA | PipeWire/ALSA | WASAPI loopback | AudioPlaybackCapture/BLOCKED | ReplayKit/BLOCKED |
+| Microphone (distinct) | osxaudio | osxaudio | Pulse | Pulse | Pulse | WASAPI | BLOCKED | BLOCKED |
+| VP8 / H.264 | both | both | both | both | both | both | BLOCKED | BLOCKED |
+| Opus | yes | yes | yes | yes | yes | yes | BLOCKED | BLOCKED |
+| Auth + consent | yes | yes | yes | yes | yes | yes | identity only | identity only |
+| Trust + revocation | yes | yes | yes | yes | yes | yes | identity only | identity only |
+| Remembered peers | yes | yes | yes | yes | yes | yes | not wired | not wired |
+| Discovery (mDNS) | yes | yes | yes | yes | yes | yes (scoped) | BLOCKED (NSD) | BLOCKED (Bonjour) |
+| Manual IP / IPv6 | yes | yes | yes | yes | yes | yes | partial | partial |
+| Stop / reconnect | yes | yes | yes | yes | yes | yes | BLOCKED | BLOCKED |
+
+## Honest notes
+
+- **Android and iOS remain pairing/token previews** in this release. Their
+  `MainActivity.kt` / `ContentView.swift` and the `ncast-android` /
+  `ncast-ios` FFI crates only implement identity + single-use pairing-token
+  generation/parsing. Real sender/receiver requires a native WebRTC media
+  engine (libwebrtc or a GStreamer mobile port), MediaProjection /
+  ReplayKit capture, MediaCodec / VideoToolbox, NSD / Bonjour discovery, and
+  platform signing/provisioning. These are substantial, and are not completed
+  in this session. They are not mislabeled as casting.
+- **Windows** shares the desktop engine, capture backends, and the
+  preliminary Windows-specific discovery/interop CI (`be2d560`), but no
+  authorized Windows host was available in this session to run the packaged
+  runtime/interoperability gates or a physical interactive test. The Windows
+  source and installer/CI steps are implemented; runtime verification is
+  NOT RUN.
+- **DMA-BUF / zero-copy** is explicitly DEFERRED by owner decision; the
+  existing `ncast-screen` SHM capture and experimental DMA-BUF export code are
+  preserved (see v0.2.7 notes).
+
+## Physical two-way casting (macOS <-> Nuxel over ZeroTier)
+
+Tracked in `docs/TWO-WAY-SCREENCAST-QUALIFICATION-v0.2.8.md`. The ScreenCaptureKit
+video backend and the integrated screen + system-audio WebRTC pipeline are
+verified; physical foreground acceptance is the remaining gate at time of
+writing.
