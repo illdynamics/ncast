@@ -364,6 +364,10 @@ impl NcastApp {
         };
         let mut media = MediaConfig::receiver(DisplayMode::AppSink);
         media.codec = codec;
+        // Each listener owns a fresh slot so a stopped worker cannot publish
+        // stale frames into a new session.
+        self.receive.frame_slot = new_frame_slot();
+        self.receive.texture = None;
         media.frame_slot = Some(self.receive.frame_slot.clone());
         let local_ip = match self.selected_local_ip() {
             Ok(ip) => ip,
@@ -440,6 +444,9 @@ impl NcastApp {
         self.receive.pending = None;
         self.receive.listening = false;
         self.receive.token = None;
+        self.receive.stop = None;
+        self.receive.frame_slot = new_frame_slot();
+        self.receive.texture = None;
         self.receive.status = "Stopped.".into();
     }
 
@@ -465,11 +472,11 @@ impl NcastApp {
                 }
             }
         }
-        if let Some(handle) = &self.receive.handle {
-            if let Some(peer) = handle.pending() {
-                self.receive.pending = Some(peer);
-            }
-        }
+        self.receive.pending = self
+            .receive
+            .handle
+            .as_ref()
+            .and_then(ConsentHandle::pending);
         if let Some(rx) = &self.receive.worker {
             match rx.try_recv() {
                 Ok(Ok(Some(session))) => {
@@ -501,6 +508,25 @@ impl NcastApp {
                 }
             }
         }
+        if let Some(stats) = self.cast.session.as_ref().map(|session| session.stats()) {
+            if stats.state == "stopped" || stats.media.failed {
+                self.stop_cast();
+                self.cast.status = stats.error.unwrap_or_else(|| "Session ended.".into());
+            } else if stats.authenticated && stats.transcript_verified {
+                self.cast.status = format!(
+                    "Authenticated. Connection: {} · pipeline: {}",
+                    stats.media.connection_state, stats.media.pipeline_state
+                );
+            }
+        }
+        if let Some(stats) = self.receive.session.as_ref().map(|session| session.stats()) {
+            if stats.state == "stopped" || stats.media.failed {
+                self.stop_receive();
+                self.receive.status = stats
+                    .error
+                    .unwrap_or_else(|| "Session ended. Start listening to reconnect.".into());
+            }
+        }
         if let Some(frame) = self
             .receive
             .frame_slot
@@ -527,6 +553,9 @@ impl NcastApp {
         }
         if self.cast.session.is_some() || self.receive.session.is_some() {
             ctx.request_repaint_after(Duration::from_millis(33));
+        } else if self.cast.worker.is_some() || self.receive.worker.is_some() {
+            // Worker messages and consent requests do not themselves wake egui.
+            ctx.request_repaint_after(Duration::from_millis(100));
         }
     }
 
@@ -937,6 +966,14 @@ fn cast_stats(ui: &mut egui::Ui, stats: &SessionStats) {
         stats.media.ice_connection_state,
         stats.media.pipeline_state
     ));
+    ui.label(format!(
+        "Selected ICE pair: {}",
+        stats
+            .media
+            .selected_candidate_pair
+            .as_deref()
+            .unwrap_or("not reported")
+    ));
     if let Some(error) = &stats.error {
         ui.colored_label(egui::Color32::LIGHT_RED, error);
     }
@@ -965,6 +1002,14 @@ fn receive_stats(ui: &mut egui::Ui, stats: &SessionStats) {
         "Connection {} · ICE {} · pipeline {}",
         stats.media.connection_state, stats.media.ice_connection_state, stats.media.pipeline_state
     ));
+    ui.label(format!(
+        "Selected ICE pair: {}",
+        stats
+            .media
+            .selected_candidate_pair
+            .as_deref()
+            .unwrap_or("not reported")
+    ));
     if let Some(error) = &stats.error {
         ui.colored_label(egui::Color32::LIGHT_RED, error);
     }
@@ -986,6 +1031,7 @@ fn main() -> eframe::Result<()> {
             // configure. A desktop minimum then exceeds the phone output.
             .with_min_inner_size(if mobile { [1.0, 1.0] } else { [320.0, 400.0] })
             .with_title("Ncast")
+            .with_app_id("org.ncast.Ncast")
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../ncast-logo.png"))
                     .expect("bundled Ncast logo must be valid PNG"),

@@ -20,3 +20,9 @@ serde_json.workspace = true
 gstreamer-audio.workspace = true
 glib.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ncast-screen.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ncast-macos-audio.workspace = true

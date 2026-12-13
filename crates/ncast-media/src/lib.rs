@@ -296,6 +296,7 @@ pub struct MediaStats {
     pub ice_gathering_state: String,
     pub signaling_state: String,
     pub pipeline_state: String,
+    pub selected_candidate_pair: Option<String>,
     pub failed: bool,
     pub error: Option<String>,
 }
@@ -316,6 +317,7 @@ pub(crate) struct LiveStats {
     pub ice_gathering_state: Mutex<String>,
     pub signaling_state: Mutex<String>,
     pub pipeline_state: Mutex<String>,
+    pub selected_candidate_pair: Mutex<Option<String>>,
     pub last_frame_hash: AtomicU64,
 }
 
@@ -368,6 +370,11 @@ impl LiveStats {
                 .lock()
                 .map(|s| s.clone())
                 .unwrap_or_default(),
+            selected_candidate_pair: self
+                .selected_candidate_pair
+                .lock()
+                .ok()
+                .and_then(|v| v.clone()),
             failed: self.failed.load(Ordering::SeqCst),
             error: self.error.lock().ok().and_then(|s| s.clone()),
         }

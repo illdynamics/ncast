@@ -1,0 +1,21 @@
+[package]
+name = "ncast-screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native Wayland screen capture for Ncast on wlroots compositors (zwlr_screencopy)."
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+memmap2 = "0.9"
+memfd = "0.6"
+thiserror.workspace = true
+libc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gst = { package = "gstreamer", version = "0.25", features = ["v1_26"] }
+gstreamer-app.workspace = true
+gstreamer-video.workspace = true
+gstreamer-allocators = { version = "0.25", features = ["v1_26"] }
