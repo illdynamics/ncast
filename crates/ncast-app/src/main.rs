@@ -184,6 +184,12 @@ struct NcastApp {
     receive: ReceiveUi,
     interface_lines: Vec<String>,
     local_ip: String,
+    #[cfg(unix)]
+    discovery: Option<mpsc::Receiver<Result<Vec<ncast_discovery::DiscoveredReceiver>, String>>>,
+    #[cfg(unix)]
+    discovered: Vec<ncast_discovery::DiscoveredReceiver>,
+    #[cfg(unix)]
+    advertiser: Option<ncast_discovery::Advertiser>,
 }
 
 impl NcastApp {
@@ -223,6 +229,12 @@ impl NcastApp {
             receive: ReceiveUi::default(),
             interface_lines: discover_interfaces(),
             local_ip: String::new(),
+            #[cfg(unix)]
+            discovery: None,
+            #[cfg(unix)]
+            discovered: Vec::new(),
+            #[cfg(unix)]
+            advertiser: None,
         })
     }
 
@@ -429,6 +441,18 @@ impl NcastApp {
                 return;
             }
         };
+        #[cfg(unix)]
+        if let Some(ip) = local_ip {
+            let fp = hex::encode(self.identity.fingerprint());
+            let name = format!("ncast-{}", &fp[..12]);
+            match ncast_discovery::Advertiser::scoped(ip).and_then(|mut advert| {
+                advert.register(&name, &name, bound.port(), &[ip], &[("fp", fp.as_str())])?;
+                Ok(advert)
+            }) {
+                Ok(advert) => self.advertiser = Some(advert),
+                Err(error) => eprintln!("ncast-app: discovery advertisement: {error}"),
+            }
+        }
         self.receive.token = Some(token.encode());
         self.receive.fingerprint = hex::encode(self.identity.fingerprint());
         self.receive.handle = Some(handle);
@@ -449,6 +473,8 @@ impl NcastApp {
     }
 
     fn stop_receive(&mut self) {
+        #[cfg(unix)]
+        { self.advertiser = None; }
         if let Some(stop) = &self.receive.stop {
             stop.store(true, Ordering::SeqCst);
         }
@@ -470,6 +496,8 @@ impl NcastApp {
     }
 
     fn poll_workers(&mut self, ctx: &egui::Context) {
+        #[cfg(unix)]
+        self.poll_discovery(ctx);
         if let Some(rx) = &self.cast.worker {
             match rx.try_recv() {
                 Ok(Ok(session)) => {
@@ -571,6 +599,8 @@ impl NcastApp {
                     .unwrap_or_else(|| "Session ended. Start listening to reconnect.".into());
             }
         }
+        #[cfg(unix)]
+        if !self.receive.listening { self.advertiser = None; }
         if let Some(frame) = self
             .receive
             .frame_slot
@@ -601,6 +631,62 @@ impl NcastApp {
             // Worker messages and consent requests do not themselves wake egui.
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+    }
+
+    #[cfg(unix)]
+    fn poll_discovery(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.discovery {
+            match rx.try_recv() {
+                Ok(Ok(found)) => {
+                    self.discovered = found;
+                    self.discovery = None;
+                }
+                Ok(Err(error)) => {
+                    self.cast.status = format!("Discovery failed: {error}");
+                    self.discovery = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.discovery = None,
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn discovery_ui(&mut self, ui: &mut egui::Ui) {
+        let can_discover = self.discovery.is_none() && !self.cast.busy && self.cast.session.is_none();
+        if ui.add_enabled(can_discover, egui::Button::new("Discover receivers")).clicked() {
+            match self.selected_local_ip() {
+                Ok(Some(ip)) => {
+                    self.discovered.clear();
+                    let (tx, rx) = mpsc::channel();
+                    self.discovery = Some(rx);
+                    std::thread::spawn(move || {
+                        let result = ncast_discovery::discover_receivers(ip, Duration::from_secs(3))
+                            .map_err(|e| e.to_string());
+                        let _ = tx.send(result);
+                    });
+                }
+                _ => self.cast.status = "Select the local network IP before discovery.".into(),
+            }
+        }
+        if self.discovery.is_some() {
+            ui.label("Searching the selected interface…");
+        }
+        // Reload trust to avoid using stale or revoked identity records.
+        if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+            self.store = store;
+        }
+        for receiver in &self.discovered {
+            let trusted = self.store.get_by_fingerprint(&receiver.fingerprint).is_some();
+            let label = format!("{} · {}{}", receiver.name, receiver.endpoint, if trusted { " (trusted)" } else { " (pair first)" });
+            if ui.add_enabled(trusted && !self.cast.busy && self.cast.session.is_none(), egui::Button::new(label)).clicked() {
+                self.cast.address = receiver.endpoint.to_string();
+                self.cast.expect = receiver.fingerprint.clone();
+                self.cast.token.clear();
+                self.cast.status = "Receiver selected. Press Cast to authenticate and request consent.".into();
+            }
+        }
+        ui.small("Discovery never grants trust. Unpaired receivers need a fresh pairing token.");
     }
 
     fn revoke(&mut self, key: &str) {
@@ -808,6 +894,8 @@ impl NcastApp {
             });
 
         ui.separator();
+        #[cfg(unix)]
+        self.discovery_ui(ui);
         ui.label("Pairing token from receiver:");
         if ui.add_enabled(
             !self.cast.busy && self.cast.session.is_none(),

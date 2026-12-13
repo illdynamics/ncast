@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use getifaddrs::{getifaddrs, InterfaceFlags};
-use mdns_sd::{ServiceDaemon, ServiceInfo};
+use mdns_sd::{IfKind, ServiceDaemon, ServiceEvent, ServiceInfo};
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 
 pub const SERVICE_TYPE: &str = "_ncast._tcp.local.";
@@ -180,11 +180,17 @@ pub struct Advertiser {
 impl Advertiser {
     pub fn new() -> Result<Self> {
         let daemon = ServiceDaemon::new().map_err(|e| DiscoveryError::Mdns(e.to_string()))?;
-        // Do not auto-join interfaces; callers explicitly select addresses.
+        // Unscoped legacy constructor. New application code should use scoped().
         Ok(Self {
             daemon,
             fullname: None,
         })
+    }
+
+    /// Advertise only on the interface owning the selected address.
+    pub fn scoped(address: IpAddr) -> Result<Self> {
+        let daemon = scoped_daemon(address)?;
+        Ok(Self { daemon, fullname: None })
     }
 
     pub fn register(
@@ -242,6 +248,70 @@ impl Drop for Advertiser {
     fn drop(&mut self) {
         let _ = self.daemon.shutdown();
     }
+}
+
+/// Discovery data is an unverified hint; the session must verify the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredReceiver {
+    pub name: String,
+    pub endpoint: SocketAddr,
+    pub fingerprint: String,
+}
+
+fn scoped_daemon(address: IpAddr) -> Result<ServiceDaemon> {
+    let interface = enumerate_interfaces()?.into_iter().find(|i| i.addr == address)
+        .ok_or_else(|| DiscoveryError::Endpoint("selected address is not local".into()))?;
+    let daemon = ServiceDaemon::new().map_err(|e| DiscoveryError::Mdns(e.to_string()))?;
+    if let Err(error) = daemon.disable_interface(IfKind::All)
+        .and_then(|_| daemon.enable_interface(interface.name.as_str())) {
+        let _ = daemon.shutdown();
+        return Err(DiscoveryError::Mdns(error.to_string()));
+    }
+    Ok(daemon)
+}
+
+/// Bounded, explicitly initiated discovery on a selected interface.
+pub fn discover_receivers(address: IpAddr, timeout: std::time::Duration) -> Result<Vec<DiscoveredReceiver>> {
+    let daemon = scoped_daemon(address)?;
+    let result = (|| {
+        let events = daemon.browse(SERVICE_TYPE)
+            .map_err(|e| DiscoveryError::Mdns(e.to_string()))?;
+        let deadline = std::time::Instant::now() + timeout.min(std::time::Duration::from_secs(5));
+        let mut found = std::collections::BTreeMap::new();
+        while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+            match events.recv_timeout(remaining) {
+                Ok(ServiceEvent::ServiceResolved(info)) => {
+                    let Some(fp) = info.get_property_val_str("fp") else { continue; };
+                    if fp.len() != 64 || !fp.bytes().all(|b| b.is_ascii_hexdigit()) || info.get_port() == 0 {
+                        continue;
+                    }
+                    for scoped in info.get_addresses() {
+                        let ip = scoped.to_ip_addr();
+                        if ip.is_ipv4() != address.is_ipv4() || ip == address ||
+                            ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || is_link_local(ip) {
+                            continue;
+                        }
+                        let endpoint = SocketAddr::new(ip, info.get_port());
+                        let fingerprint = fp.to_ascii_lowercase();
+                        if found.len() < 128 {
+                            found.insert((info.get_fullname().to_owned(), endpoint), DiscoveredReceiver {
+                                name: info.get_fullname().to_owned(), endpoint, fingerprint,
+                            });
+                        }
+                    }
+                }
+                Ok(ServiceEvent::ServiceRemoved(_, name)) => {
+                    found.retain(|(fullname, _), _| fullname != &name);
+                }
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        let _ = daemon.stop_browse(SERVICE_TYPE);
+        Ok(found.into_values().collect())
+    })();
+    let _ = daemon.shutdown();
+    result
 }
 
 #[cfg(test)]

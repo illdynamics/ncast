@@ -511,7 +511,10 @@ fn link_send_bin(webrtc: &gst::Element, bin: &gst::Bin, msid: &str) -> Result<()
 
 fn build_video_bin(config: &MediaConfig, _workers: &mut CaptureWorkers) -> Result<gst::Bin> {
     #[cfg(target_os = "linux")]
-    if config.video_source == VideoSourceKind::Screen {
+    if config.video_source == VideoSourceKind::Screen
+        && std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && std::env::var_os("NCAST_PIPEWIRE_NODE").is_none()
+    {
         return build_linux_screen_video_bin(config, _workers);
     }
 
@@ -1000,10 +1003,10 @@ fn screen_source_description() -> Result<String> {
             return Ok(format!("pipewiresrc path={node} do-timestamp=true"));
         }
     }
-    if factory_exists("pipewiresrc") {
-        return Ok("pipewiresrc do-timestamp=true".into());
-    }
-    if factory_exists("ximagesrc") && std::env::var_os("DISPLAY").is_some() {
+    // A bare PipeWire source is not an authorized desktop-capture session.
+    // Use the explicit node above or a genuine X11 desktop, not XWayland.
+    if factory_exists("ximagesrc") && std::env::var_os("DISPLAY").is_some()
+        && std::env::var_os("WAYLAND_DISPLAY").is_none() {
         return Ok("ximagesrc use-damage=false do-timestamp=true".into());
     }
     Err(MediaError::Unsupported(
@@ -1131,7 +1134,16 @@ fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
 
 #[cfg(target_os = "windows")]
 fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
-    audio_source_common(kind, &["wasapisrc", "autoaudiosrc"])
+    if kind == AudioSourceKind::System {
+        if factory_exists("wasapi2src") {
+            return Ok("wasapi2src loopback=true low-latency=true".into());
+        }
+        if factory_exists("wasapisrc") {
+            return Ok("wasapisrc loopback=true".into());
+        }
+        return Err(MediaError::Unsupported("Windows playback capture requires WASAPI loopback".into()));
+    }
+    audio_source_common(kind, &["wasapi2src", "wasapisrc", "autoaudiosrc"])
 }
 
 #[cfg(target_os = "macos")]
