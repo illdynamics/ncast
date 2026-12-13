@@ -40,6 +40,8 @@ Requires:       gstreamer1-plugin-openh264
 Requires:       libnice-gstreamer1
 Requires:       pipewire-gstreamer
 Requires:       pulseaudio-utils
+Requires:       python3
+Requires:       util-linux
 
 %description
 Ncast is an independent, local-first casting system that runs over ordinary
@@ -87,6 +89,9 @@ install -m 0644 assets/icons/hicolor/128x128/apps/ncast.png %{buildroot}%{_datad
 install -d %{buildroot}%{_datadir}/icons/hicolor/64x64/apps
 install -m 0644 assets/icons/hicolor/64x64/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/ncast.png
 
+install -d %{buildroot}%{_libexecdir}/ncast
+install -m 0755 packaging/nuxel/register-home.py %{buildroot}%{_libexecdir}/ncast/register-home
+
 # Nuxel Home's registry resolves iconAsset under its shared web asset root.
 # The desktop icon theme alone does not populate that launcher tile.
 install -d %{buildroot}%{_datadir}/nuxel/assets/app-icons/128
@@ -95,7 +100,11 @@ install -m 0644 assets/icons/hicolor/128x128/apps/ncast.png %{buildroot}%{_datad
 install -d %{buildroot}%{_datadir}/licenses/%{name}
 install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 
+%post
+%{_libexecdir}/ncast/register-home
+
 %files
+%{_libexecdir}/ncast/register-home
 %license LICENSE
 %{_bindir}/ncast-app
 %{_bindir}/ncast-launch

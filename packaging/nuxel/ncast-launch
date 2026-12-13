@@ -1,6 +1,17 @@
 #!/bin/sh
 # Use the device's validated graphics policy without changing the compositor.
 set -eu
+# Nuxel Home may invoke native registry entries through a root transient unit.
+# Drop to the established graphical account before loading graphics or audio.
+if [ "$(id -u)" = 0 ]; then
+    uid=$(id -u nuxel)
+    [ "$uid" != 0 ] && [ -d "/run/user/$uid" ] || exit 1
+    exec runuser -u nuxel -- env HOME=/home/nuxel USER=nuxel \
+        XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        WAYLAND_DISPLAY=/run/nuxel-wayland/wayland-0 \
+        /usr/bin/ncast-launch "$@"
+fi
 if [ -x /usr/lib/nuxel/nuxel-graphics-profile ]; then
     profile=$(/usr/lib/nuxel/nuxel-graphics-profile env native:ncast)
     eval "$profile"
