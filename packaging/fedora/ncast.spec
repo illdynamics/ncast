@@ -71,9 +71,13 @@ install -d %{buildroot}%{_datadir}/metainfo
 install -m 0644 packaging/fedora/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 
 install -d %{buildroot}%{_datadir}/icons/hicolor/512x512/apps
-install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/ncast.png
+install -m 0644 assets/icons/hicolor/512x512/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/ncast.png
 install -d %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
-install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/ncast.png
+install -m 0644 assets/icons/hicolor/256x256/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/ncast.png
+install -d %{buildroot}%{_datadir}/icons/hicolor/128x128/apps
+install -m 0644 assets/icons/hicolor/128x128/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/ncast.png
+install -d %{buildroot}%{_datadir}/icons/hicolor/64x64/apps
+install -m 0644 assets/icons/hicolor/64x64/apps/ncast.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/ncast.png
 
 install -d %{buildroot}%{_datadir}/licenses/%{name}
 install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
@@ -89,6 +93,8 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 %{_datadir}/icons/hicolor/512x512/apps/ncast.png
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
+%{_datadir}/icons/hicolor/128x128/apps/ncast.png
+%{_datadir}/icons/hicolor/64x64/apps/ncast.png
 
 %changelog
 * 2026-12-13 2026 Ncast contributors - 0.2.7-1
