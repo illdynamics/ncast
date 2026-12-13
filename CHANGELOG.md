@@ -24,6 +24,16 @@ All notable changes to Ncast are recorded here. The authoritative version lives 
   `v0.2.7`, including the Rust workspace/lockfile, RPM specs, AppStream,
   macOS bundle, Windows installer, Android `versionName`/`versionCode` (8) and
   iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` (8).
+- Fix the Linux CI `rust` job: the `ncast-macos-audio` examples now guard the
+  whole file with an inner `#![cfg(target_os = "macos")]`, so workspace
+  `--all-targets` checks on non-macOS hosts no longer fail on the apple-only
+  `SystemAudioCapture` type.
+- **Deferred to v0.2.8:** end-to-end DMA-BUF zero-copy encode/render and the
+  ScreenCaptureKit screen-capture backend. v0.2.7 ships the owner-verified
+  two-way test-pattern casting (macOS ↔ Nuxel over ZeroTier, video + system
+  audio). The DMA-BUF capture boundary is present but optional; the zero-copy
+  gate is blocked on the stock Nuxel graphics profile. See
+  `docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md`.
 
 
 ## v0.2.6 (2026-12-12) — two-way casting (macOS ↔ Nuxel)

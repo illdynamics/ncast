@@ -15,15 +15,19 @@
 
 **Version: `v0.2.7` — ultimate two-way Penguin casting.** macOS ↔ Nuxel two-way
 casting is qualified at 720p30 over ZeroTier with authenticated DTLS-SRTP
-transport; the owner confirmed audible audio and visible video in both
-directions. Nuxel full-output capture uses wlroots screencopy (SHM) with a DMA-BUF export
-path (`NCAST_SCREEN_DMABUF=1`) for the capture boundary; end-to-end zero-copy
-encode/render remains blocked on stock Nuxel because the GStreamer OpenGL plugin
-and V4L2 hardware codecs are disabled by the OS graphics profile. Linux RPM/DEB
-casting is implemented and qualified in automated tests. Windows, Android and iOS
-packaging builds are produced by CI but were not physically cast-tested in this
-qualification. See the honest status matrix below and
-[docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md](docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md).
+transport, using the test-pattern video source plus native system playback
+audio; the owner confirmed audible audio and visible video in both directions.
+Nuxel full-output capture uses wlroots screencopy (SHM) with an optional DMA-BUF
+export path (`NCAST_SCREEN_DMABUF=1`) at the capture boundary. End-to-end
+zero-copy encode/render and the ScreenCaptureKit **screen** backend are
+**deferred to v0.2.8** (both need more work than a patch on stock Nuxel / macOS);
+the zero-copy GPU import is currently blocked by the Nuxel graphics profile,
+which disables the GStreamer OpenGL plugin and V4L2 hardware codecs. Linux
+RPM/DEB casting is implemented and qualified in automated tests. Windows, Android
+and iOS packaging builds are produced by CI but were not physically cast-tested
+in this qualification. See the honest status matrix below and
+[docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md](docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md)
+for the v0.2.8 backlog.
 
 Ncast is an independent, local-first casting system. It owns device identity,
 pairing, authenticated session negotiation and media transport, and it carries

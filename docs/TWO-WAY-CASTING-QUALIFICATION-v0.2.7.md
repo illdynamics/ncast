@@ -454,3 +454,43 @@ continuing GPU/DMA-BUF implementation before completing the release.
   Root cause not yet isolated; test-pattern `--source test` casts fine in the
   same pipeline. Next step is a ScreenCaptureKit screen-capture backend (not
   `avfvideosrc`) if `avfvideosrc` in the WebRTC context is confirmed flaky.
+
+## v0.2.7 release scope and v0.2.8 deferred work (owner decision, 2026-12-13)
+
+The owner asked to ship the **verified two-way test-pattern casting** as
+`v0.2.7` now, and to defer the two remaining capture backends to `v0.2.8`.
+These are therefore documented as known limitations of v0.2.7, not blockers:
+
+1. **DMA-BUF end-to-end zero-copy is out of scope for v0.2.7.** The capture
+   boundary does obtain the compositor GPU scanout buffer as a LINEAR DMA-BUF
+   (`NCAST_SCREEN_DMABUF=1`), but the encode and render stages stay on the
+   software path. The GPU import/zero-copy encode gate is BLOCKED at the
+   driver/OS level on stock Nuxel (evidence above), so it is not claimed.
+2. **ScreenCaptureKit screen capture is deferred to v0.2.8.** macOS system
+   playback audio capture already uses ScreenCaptureKit in v0.2.7; the macOS
+   screen source still uses `avfvideosrc`, and live screen capture in the full
+   WebRTC pipeline did not pass qualification (details above). v0.2.7 ships with
+   the cast path that was actually verified two-way.
+
+What v0.2.7 *does* claim: authenticated, DTLS-SRTP two-way casting between
+macOS and Nuxel over ZeroTier using the test-pattern video source, with system
+playback audio, owner-confirmed in both directions.
+
+### v0.2.8 backlog
+
+- Implement a ScreenCaptureKit **screen** backend (mirroring `ncast-macos-audio`)
+  and replace `avfvideosrc` for macOS live screen capture; re-qualify live
+  screen + system audio in both directions in the full WebRTC pipeline.
+- Revisit end-to-end DMA-BUF zero-copy if the Nuxel graphics profile enables the
+  GStreamer OpenGL plugin and a hardware codec; keep the software fallback.
+
+## CI fix: `ncast-macos-audio` examples on non-macOS hosts
+
+The `rust` CI job (`cargo clippy --workspace --all-targets -- -D warnings` on
+Linux) failed after the crate was added. The crate is `#![cfg(target_os =
+"macos")]`, so on Linux no items exist; the examples wrapped their body in a
+`#[cfg(target_os = "macos")] fn main`, but under `--all-targets` the example
+crate is still type-checked on Linux, so `SystemAudioCapture` did not resolve.
+The examples now use an inner `#![cfg(target_os = "macos")]` attribute, which
+makes the whole example empty (and warning-free) on non-macOS hosts. They
+remain runnable on macOS for manual smoke tests.
