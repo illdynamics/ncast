@@ -74,6 +74,13 @@ install -m 0755 "${CARGO_TARGET_DIR:-target}"/release/ncast-send %{buildroot}%{_
 
 install -d %{buildroot}%{_datadir}/applications
 install -m 0644 packaging/nuxel/org.ncast.Ncast.desktop %{buildroot}%{_datadir}/applications/ncast.desktop
+# Nuxel Home resolves a native app's artwork through the bridge by the
+# registry app id (org.ncast.Ncast). The bridge looks for
+# <app-id>.desktop and reads its Icon=; without that exact filename the
+# tile falls back to a blank well. Install the same entry under the
+# canonical id as well (the launcher lists from the registry, not by
+# scanning this directory, so this does not duplicate the tile).
+install -m 0644 packaging/nuxel/org.ncast.Ncast.desktop %{buildroot}%{_datadir}/applications/org.ncast.Ncast.desktop
 install -d %{buildroot}%{_datadir}/metainfo
 install -m 0644 packaging/nuxel/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 
@@ -113,6 +120,7 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_bindir}/ncast-recv
 %{_bindir}/ncast-send
 %{_datadir}/applications/ncast.desktop
+%{_datadir}/applications/org.ncast.Ncast.desktop
 %{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 %{_datadir}/icons/hicolor/512x512/apps/ncast.png
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
