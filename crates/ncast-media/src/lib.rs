@@ -57,7 +57,11 @@ pub fn prepare_bundled_runtime() {
             if let Some(dir) = exe.parent() {
                 let plugins = dir.join("lib").join("gstreamer-1.0");
                 if plugins.is_dir() {
+                    // The installer carries its own runtime. Never discover
+                    // build-host or third-party plugin directories by accident.
                     std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                    std::env::set_var("GST_PLUGIN_PATH_1_0", &plugins);
+                    std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", "");
                 }
                 let scanner = dir.join("gst-plugin-scanner.exe");
                 if scanner.is_file() {

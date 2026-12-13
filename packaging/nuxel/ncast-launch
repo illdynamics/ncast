@@ -1,9 +1,31 @@
 #!/bin/sh
 # Use the device's validated graphics policy without changing the compositor.
 set -eu
+# Nuxel Home may invoke native registry entries through a root transient unit.
+# Drop to the established graphical account before loading graphics or audio.
+if [ "$(id -u)" = 0 ]; then
+    uid=$(id -u nuxel)
+    [ "$uid" != 0 ] && [ -d "/run/user/$uid" ] || exit 1
+    exec runuser -u nuxel -- env HOME=/home/nuxel USER=nuxel \
+        XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        WAYLAND_DISPLAY=/run/nuxel-wayland/wayland-0 \
+        /usr/bin/ncast-launch "$@"
+fi
 if [ -x /usr/lib/nuxel/nuxel-graphics-profile ]; then
     profile=$(/usr/lib/nuxel/nuxel-graphics-profile env native:ncast)
     eval "$profile"
+fi
+# The Nuxel Home bridge injects LIBGL_ALWAYS_SOFTWARE=1 as a generic fallback
+# for native apps whose graphics profile does not set GSK_RENDERER.  For our
+# validated accelerated kbase/panfrost profile that software flag makes EGL try
+# the broken llvmpipe/dri2 path and the app dies with NoGlutinConfigs before any
+# window appears (the launcher then shows a blank/dead tile).  When we have
+# applied the accelerated profile, drop the conflicting software override so
+# the same GPU path used for a direct launch is used from the launcher.  A
+# genuinely software-only device keeps its own profile and is left untouched.
+if [ "${NUXEL_GRAPHICS_PROFILE_ACTIVE:-}" = fully-accelerated ]; then
+    unset LIBGL_ALWAYS_SOFTWARE || true
 fi
 # Nuxel's compositor/audio services share this runtime; the graphical user's
 # XDG_RUNTIME_DIR remains separate and must not be changed.

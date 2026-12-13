@@ -511,8 +511,16 @@ fn link_send_bin(webrtc: &gst::Element, bin: &gst::Bin, msid: &str) -> Result<()
 
 fn build_video_bin(config: &MediaConfig, _workers: &mut CaptureWorkers) -> Result<gst::Bin> {
     #[cfg(target_os = "linux")]
-    if config.video_source == VideoSourceKind::Screen {
+    if config.video_source == VideoSourceKind::Screen
+        && std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && std::env::var_os("NCAST_PIPEWIRE_NODE").is_none()
+    {
         return build_linux_screen_video_bin(config, _workers);
+    }
+
+    #[cfg(target_os = "macos")]
+    if config.video_source == VideoSourceKind::Screen {
+        return build_macos_screen_video_bin(config, _workers);
     }
 
     let source = video_source_description(config)?;
@@ -531,12 +539,129 @@ fn build_video_bin(config: &MediaConfig, _workers: &mut CaptureWorkers) -> Resul
         ),
     };
     let description = format!(
-        "{source} ! videoconvert ! videoscale ! \
-         video/x-raw,format=I420,width={width},height={height},framerate={fps}/1 ! \
+        "{source} ! videoconvert ! videoscale add-borders=true ! videorate ! \
+         video/x-raw,format=I420,width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1 ! \
          queue max-size-buffers=8 max-size-bytes=0 max-size-time=0 leaky=downstream ! \
          {encoder} ! {payloader}"
     );
     gst::parse::bin_from_description(&description, true).map_err(gst_err)
+}
+
+#[cfg(target_os = "macos")]
+fn build_macos_screen_video_bin(
+    config: &MediaConfig,
+    workers: &mut CaptureWorkers,
+) -> Result<gst::Bin> {
+    let width = config.width.max(320) & !1;
+    let height = config.height.max(240) & !1;
+    let fps = config.fps.clamp(1, 120);
+    let bitrate = config.bitrate_kbps.max(100).saturating_mul(1000);
+    let (encoder, payloader) = match config.codec {
+        VideoCodec::Vp8 => (
+            format!("vp8enc deadline=1 target-bitrate={bitrate} cpu-used=8 keyframe-max-dist=120"),
+            "rtpvp8pay pt=96",
+        ),
+        VideoCodec::H264 => (
+            h264_encoder_description(config.bitrate_kbps.max(100))?,
+            "rtph264pay pt=96 config-interval=-1 aggregate-mode=zero-latency",
+        ),
+    };
+    let description = format!(
+        "appsrc name=macos-screen-src is-live=true format=time ! \
+         videoconvert ! videoscale add-borders=true ! videorate ! \
+         video/x-raw,format=I420,width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1 ! \
+         queue max-size-buffers=4 max-size-bytes=0 max-size-time=0 leaky=downstream ! \
+         {encoder} ! {payloader}"
+    );
+    let bin = gst::parse::bin_from_description(&description, true).map_err(gst_err)?;
+    let appsrc = bin
+        .by_name("macos-screen-src")
+        .ok_or_else(|| MediaError::Gst("ScreenCaptureKit appsrc missing".into()))?
+        .downcast::<gst_app::AppSrc>()
+        .map_err(|_| MediaError::Gst("ScreenCaptureKit source is not appsrc".into()))?;
+    appsrc.set_max_buffers(2);
+    appsrc.set_leaky_type(gst_app::AppLeakyType::Downstream);
+    let (tx, rx) = mpsc::sync_channel::<ncast_macos_audio::ScreenFrame>(2);
+    let failed = Arc::new(AtomicBool::new(false));
+    let native_failed = failed.clone();
+    let capture =
+        ncast_macos_audio::ScreenVideoCapture::start(
+            width,
+            height,
+            fps,
+            move |event| match event {
+                Ok(frame) => {
+                    let _ = tx.try_send(frame);
+                }
+                Err(_) => native_failed.store(true, Ordering::SeqCst),
+            },
+        )
+        .map_err(|e| MediaError::Unsupported(format!("ScreenCaptureKit video: {e}")))?;
+    let first = rx.recv_timeout(Duration::from_secs(8)).map_err(|_| {
+        MediaError::Unsupported("ScreenCaptureKit produced no initial frame".into())
+    })?;
+    let set_caps = move |appsrc: &gst_app::AppSrc, w: u32, h: u32| {
+        appsrc.set_caps(Some(
+            &gst::Caps::builder("video/x-raw")
+                .field("format", "BGRA")
+                .field("width", w as i32)
+                .field("height", h as i32)
+                .field("framerate", gst::Fraction::new(fps as i32, 1))
+                .build(),
+        ));
+    };
+    set_caps(&appsrc, first.width, first.height);
+    let stop = workers.stop.clone();
+    let join = std::thread::Builder::new()
+        .name("ncast-macos-screen-push".into())
+        .spawn(move || {
+            let _capture = capture;
+            let mut dimensions = (first.width, first.height);
+            let mut pending = Some(first);
+            let mut origin = None;
+            let duration = gst::ClockTime::from_nseconds(1_000_000_000 / fps as u64);
+            while !stop.load(Ordering::SeqCst) {
+                if failed.load(Ordering::SeqCst) {
+                    gst::element_error!(
+                        appsrc,
+                        gst::ResourceError::Read,
+                        ("ScreenCaptureKit stopped")
+                    );
+                    break;
+                }
+                match rx.recv_timeout(Duration::from_millis(20)) {
+                    Ok(frame) => pending = Some(frame),
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                }
+                let Some(running) = appsrc.current_running_time() else {
+                    continue;
+                };
+                let Some(frame) = pending.take() else {
+                    continue;
+                };
+                if dimensions != (frame.width, frame.height) {
+                    dimensions = (frame.width, frame.height);
+                    set_caps(&appsrc, frame.width, frame.height);
+                }
+                let (first_native, first_running) = *origin.get_or_insert((frame.pts_sec, running));
+                let elapsed = (frame.pts_sec - first_native).max(0.0);
+                let mut buffer = gst::Buffer::from_slice(frame.bgra);
+                {
+                    let b = buffer.make_mut();
+                    b.set_pts(
+                        first_running + gst::ClockTime::from_nseconds((elapsed * 1e9) as u64),
+                    );
+                    b.set_duration(duration);
+                }
+                if appsrc.push_buffer(buffer).is_err() {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| MediaError::Gst(format!("ScreenCaptureKit worker: {e}")))?;
+    workers.joins.push(join);
+    Ok(bin)
 }
 
 #[cfg(target_os = "linux")]
@@ -887,10 +1012,12 @@ fn screen_source_description() -> Result<String> {
             return Ok(format!("pipewiresrc path={node} do-timestamp=true"));
         }
     }
-    if factory_exists("pipewiresrc") {
-        return Ok("pipewiresrc do-timestamp=true".into());
-    }
-    if factory_exists("ximagesrc") && std::env::var_os("DISPLAY").is_some() {
+    // A bare PipeWire source is not an authorized desktop-capture session.
+    // Use the explicit node above or a genuine X11 desktop, not XWayland.
+    if factory_exists("ximagesrc")
+        && std::env::var_os("DISPLAY").is_some()
+        && std::env::var_os("WAYLAND_DISPLAY").is_none()
+    {
         return Ok("ximagesrc use-damage=false do-timestamp=true".into());
     }
     Err(MediaError::Unsupported(
@@ -902,7 +1029,13 @@ fn screen_source_description() -> Result<String> {
 #[cfg(target_os = "windows")]
 fn screen_source_description() -> Result<String> {
     if factory_exists("d3d11screencapturesrc") {
-        Ok("d3d11screencapturesrc show-cursor=true".into())
+        // Download GPU-backed frames explicitly when the next stage is the
+        // portable CPU videoconvert/encoder path. Zero-copy is a separate task.
+        if factory_exists("d3d11download") {
+            Ok("d3d11screencapturesrc show-cursor=true ! d3d11download ! video/x-raw".into())
+        } else {
+            Ok("d3d11screencapturesrc show-cursor=true ! video/x-raw".into())
+        }
     } else if factory_exists("gdiscreencapsrc") {
         Ok("gdiscreencapsrc cursor=true".into())
     } else {
@@ -914,13 +1047,9 @@ fn screen_source_description() -> Result<String> {
 
 #[cfg(target_os = "macos")]
 fn screen_source_description() -> Result<String> {
-    if factory_exists("avfvideosrc") {
-        Ok("avfvideosrc capture-screen=true".into())
-    } else {
-        Err(MediaError::Unsupported(
-            "no macOS screen capture GStreamer plugin (avfvideosrc)".into(),
-        ))
-    }
+    Err(MediaError::Unsupported(
+        "macOS screen capture must use the ScreenCaptureKit appsrc backend".into(),
+    ))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
@@ -1022,7 +1151,18 @@ fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
 
 #[cfg(target_os = "windows")]
 fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
-    audio_source_common(kind, &["wasapisrc", "autoaudiosrc"])
+    if kind == AudioSourceKind::System {
+        if factory_exists("wasapi2src") {
+            return Ok("wasapi2src loopback=true low-latency=true".into());
+        }
+        if factory_exists("wasapisrc") {
+            return Ok("wasapisrc loopback=true".into());
+        }
+        return Err(MediaError::Unsupported(
+            "Windows playback capture requires WASAPI loopback".into(),
+        ));
+    }
+    audio_source_common(kind, &["wasapi2src", "wasapisrc", "autoaudiosrc"])
 }
 
 #[cfg(target_os = "macos")]

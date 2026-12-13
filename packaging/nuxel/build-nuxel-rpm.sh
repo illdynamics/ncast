@@ -7,6 +7,10 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
 
+# Keep Cargo's verified dependency cache outside rpmbuild's temporary tree.
+# Rebuilds after a device fix should not discard every compiled dependency.
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target/nuxel-rpm}"
+
 VERSION_TAG="$(cat VERSION)"
 VERSION="${VERSION_TAG#v}"
 
@@ -27,7 +31,7 @@ rpmbuild \
 OUT="$REPO_ROOT/dist"
 mkdir -p "$OUT"
 SRC="$(find "$TOP/RPMS" -name "ncast-${VERSION}-*.rpm" \
-  ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*src.rpm' | head -n1)"
+  ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*src.rpm' -print -quit)"
 if [ -z "$SRC" ]; then
   echo "rpmbuild produced no main package" >&2
   exit 1

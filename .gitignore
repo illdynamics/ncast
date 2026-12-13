@@ -46,3 +46,12 @@ peers.json
 /ncast-v0.2.7-ultimate-two-way-penguin.md
 
 /nuxel-ncast-*-run.log
+
+# Private owner handoff and local runtime logs
+/ncast-v0.2.8-two-way-screenguin.md
+/nuxel-ncast-*-run.log
+/result.md
+
+# v0.2.8 private owner handoff variants and raw physical-device evidence.
+/ncast-v0.2.8-two-way-screenguin-windows-parity.md
+/qualification/two-way-screenguin/private/

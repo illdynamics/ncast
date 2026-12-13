@@ -40,6 +40,8 @@ install -d \
   "$PKG/usr/share/metainfo" \
   "$PKG/usr/share/icons/hicolor/512x512/apps" \
   "$PKG/usr/share/icons/hicolor/256x256/apps" \
+  "$PKG/usr/share/icons/hicolor/128x128/apps" \
+  "$PKG/usr/share/icons/hicolor/64x64/apps" \
   "$PKG/usr/share/doc/ncast"
 
 for bin in ncast-app ncastd ncastctl ncast-recv ncast-send; do
@@ -48,8 +50,10 @@ done
 
 install -m 0644 packaging/debian/ncast.desktop "$PKG/usr/share/applications/ncast.desktop"
 install -m 0644 packaging/debian/org.ncast.Ncast.metainfo.xml "$PKG/usr/share/metainfo/org.ncast.Ncast.metainfo.xml"
-install -m 0644 ncast-logo.png "$PKG/usr/share/icons/hicolor/512x512/apps/ncast.png"
-install -m 0644 ncast-logo.png "$PKG/usr/share/icons/hicolor/256x256/apps/ncast.png"
+install -m 0644 assets/icons/hicolor/512x512/apps/ncast.png "$PKG/usr/share/icons/hicolor/512x512/apps/ncast.png"
+install -m 0644 assets/icons/hicolor/256x256/apps/ncast.png "$PKG/usr/share/icons/hicolor/256x256/apps/ncast.png"
+install -m 0644 assets/icons/hicolor/128x128/apps/ncast.png "$PKG/usr/share/icons/hicolor/128x128/apps/ncast.png"
+install -m 0644 assets/icons/hicolor/64x64/apps/ncast.png "$PKG/usr/share/icons/hicolor/64x64/apps/ncast.png"
 install -m 0644 packaging/debian/copyright "$PKG/usr/share/doc/ncast/copyright"
 
 mkdir -p "$REPO_ROOT/dist"

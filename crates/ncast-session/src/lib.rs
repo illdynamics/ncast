@@ -1036,7 +1036,7 @@ fn server_handshake(
         }
     };
 
-    let mut trust = TrustStore::open(trust_path.to_path_buf())?;
+    let trust = TrustStore::open(trust_path.to_path_buf())?;
     let trusted = trust.is_trusted(&client_public);
     let pairing_required = !trusted;
     let server_nonce = random_32();
@@ -1153,6 +1153,17 @@ fn server_handshake(
         }
     }
 
+    // Consent can remain pending while another process revokes this peer.
+    // Authorize against current disk state, never the pre-consent snapshot.
+    let mut trust = TrustStore::open(trust_path.to_path_buf())?;
+    if !paired && !trust.is_trusted(&client_public) {
+        reject(
+            stream,
+            ncast_core::ERR_AUTHENTICATION_FAILED,
+            "peer trust revoked",
+        )?;
+        return Err(SessionError::Auth("peer trust revoked".into()));
+    }
     if paired {
         trust.trust_identity(&peer.name, &client_public)?;
     }
@@ -1300,7 +1311,13 @@ fn client_handshake(
     } else {
         "paired-receiver"
     };
-    trust.trust_identity(name, &server_public)?;
+    if token_secret.is_some() {
+        trust.trust_identity(name, &server_public)?;
+    } else if !trust.is_trusted(&server_public) {
+        // A tokenless reconnect must not recreate trust revoked while waiting
+        // for the receiver's consent, or overwrite concurrent store changes.
+        return Err(SessionError::Auth("receiver trust revoked".into()));
+    }
 
     Ok(Handshake {
         material,
@@ -1423,6 +1440,91 @@ mod tests {
             std::process::id(),
             rand::random::<u64>()
         ))
+    }
+
+    #[test]
+    fn tokenless_reconnect_rechecks_revocation_during_consent() {
+        for revoke_receiver_side in [None, Some(false), Some(true)] {
+            let home = temp_home("revoke-consent");
+            let client = Identity::generate();
+            let server = Identity::generate();
+            let client_path = home.join("client/peers.json");
+            let server_path = home.join("server/peers.json");
+            TrustStore::open(client_path.clone())
+                .unwrap()
+                .trust_identity("server", &server.public_key())
+                .unwrap();
+            TrustStore::open(server_path.clone())
+                .unwrap()
+                .trust_identity("client", &client.public_key())
+                .unwrap();
+            let (consent, handle) = Consent::manual();
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server_public = server.public_key();
+            let client_public = client.public_key();
+            let fingerprint = server.fingerprint();
+            let server_trust = server_path.clone();
+            let receiver = std::thread::spawn(move || {
+                let (mut stream, addr) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                server_handshake(
+                    &mut stream,
+                    &server,
+                    &server_trust,
+                    &Mutex::new(None),
+                    &consent,
+                    addr,
+                )
+            });
+            let client_trust = client_path.clone();
+            let sender = std::thread::spawn(move || {
+                let mut stream = TcpStream::connect(addr).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                client_handshake(
+                    &mut stream,
+                    &SenderParams::new(
+                        client,
+                        client_trust,
+                        MediaConfig::sender(VideoCodec::Vp8, VideoSourceKind::Screen),
+                    ),
+                    fingerprint,
+                    None,
+                )
+            });
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while handle.pending().is_none() {
+                assert!(Instant::now() < deadline, "consent was never requested");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let (path, public) = if revoke_receiver_side == Some(true) {
+                (&server_path, client_public)
+            } else {
+                (&client_path, server_public)
+            };
+            if revoke_receiver_side.is_some() {
+                assert!(TrustStore::open(path.clone())
+                    .unwrap()
+                    .revoke(&fingerprint_hex(&public))
+                    .unwrap());
+            }
+            assert!(handle.decide(true));
+            assert_eq!(
+                sender.join().unwrap().is_err(),
+                revoke_receiver_side.is_some()
+            );
+            let receiver_result = receiver.join().unwrap();
+            assert_eq!(receiver_result.is_err(), revoke_receiver_side == Some(true));
+            assert_eq!(
+                TrustStore::open(path.clone()).unwrap().is_trusted(&public),
+                revoke_receiver_side.is_none()
+            );
+            std::fs::remove_dir_all(home).unwrap();
+        }
     }
 
     /// GStreamer `webrtcbin` + libnice hold process-global state that cannot

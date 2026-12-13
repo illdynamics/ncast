@@ -11,7 +11,7 @@ use ncast_media::{
     new_frame_slot, AudioSourceKind, DisplayMode, FrameSlot, MediaConfig, VideoCodec,
     VideoSourceKind,
 };
-use ncast_security::{decode_fingerprint, Identity, PairingToken, TrustStore};
+use ncast_security::{decode_fingerprint, Identity, PairingToken, RememberedReceiver, TrustStore};
 use ncast_session::{
     Consent, ConsentHandle, PeerInfo, Receiver, ReceiverParams, SenderParams, Session, SessionStats,
 };
@@ -46,7 +46,7 @@ fn app_home() -> PathBuf {
 }
 
 fn discover_interfaces() -> Vec<String> {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         ncast_discovery::enumerate_interfaces()
             .map(|ifaces| {
@@ -61,13 +61,13 @@ fn discover_interfaces() -> Vec<String> {
             })
             .unwrap_or_default()
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     {
         Vec::new()
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn first_non_loopback_ip() -> Option<String> {
     ncast_discovery::candidate_ips(ncast_discovery::CandidatePolicy {
         allow_loopback: false,
@@ -82,7 +82,7 @@ fn first_non_loopback_ip() -> Option<String> {
     })
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn first_non_loopback_ip() -> Option<String> {
     None
 }
@@ -132,6 +132,8 @@ struct CastUi {
     address: String,
     token: String,
     expect: String,
+    remember: bool,
+    pending_endpoint: Option<SocketAddr>,
     session: Option<Arc<Session>>,
     worker: Option<mpsc::Receiver<Result<Arc<Session>, String>>>,
     status: String,
@@ -182,6 +184,12 @@ struct NcastApp {
     receive: ReceiveUi,
     interface_lines: Vec<String>,
     local_ip: String,
+    #[cfg(any(unix, windows))]
+    discovery: Option<mpsc::Receiver<Result<Vec<ncast_discovery::DiscoveredReceiver>, String>>>,
+    #[cfg(any(unix, windows))]
+    discovered: Vec<ncast_discovery::DiscoveredReceiver>,
+    #[cfg(any(unix, windows))]
+    advertiser: Option<ncast_discovery::Advertiser>,
 }
 
 impl NcastApp {
@@ -190,6 +198,11 @@ impl NcastApp {
         let home = app_home();
         let identity = Identity::load_or_create(&home.join("identity.key"))?;
         let store = TrustStore::open(home.join("peers.json"))?;
+        let remembered = RememberedReceiver::load(&home.join("remembered-receiver.json"), &store)
+            .unwrap_or_else(|error| {
+                eprintln!("ncast-app: could not read remembered receiver: {error}");
+                None
+            });
         let logo = load_logo(cc);
         Ok(Self {
             home,
@@ -199,17 +212,35 @@ impl NcastApp {
             tab: Tab::Cast,
             cast: CastUi {
                 cfg: CastConfig::default(),
-                address: String::new(),
+                address: remembered
+                    .as_ref()
+                    .map(|r| r.endpoint.clone())
+                    .unwrap_or_default(),
                 token: String::new(),
-                expect: String::new(),
+                expect: remembered
+                    .as_ref()
+                    .map(|r| r.fingerprint.clone())
+                    .unwrap_or_default(),
+                remember: remembered.is_some(),
+                pending_endpoint: None,
                 session: None,
                 worker: None,
-                status: "Ready. Paste a pairing token and press Cast.".into(),
+                status: if remembered.is_some() {
+                    "Remembered receiver ready. Press Cast to reconnect.".into()
+                } else {
+                    "Ready. Paste a pairing token and press Cast.".into()
+                },
                 busy: false,
             },
             receive: ReceiveUi::default(),
             interface_lines: discover_interfaces(),
             local_ip: String::new(),
+            #[cfg(any(unix, windows))]
+            discovery: None,
+            #[cfg(any(unix, windows))]
+            discovered: Vec::new(),
+            #[cfg(any(unix, windows))]
+            advertiser: None,
         })
     }
 
@@ -246,7 +277,11 @@ impl NcastApp {
                 token.fingerprint
             } else {
                 match decode_fingerprint(self.cast.expect.trim()) {
-                    Ok(fp) => fp,
+                    Ok(fp) if fp == token.fingerprint => fp,
+                    Ok(_) => {
+                        self.cast.status = "Fingerprint does not match pairing token.".into();
+                        return;
+                    }
                     Err(error) => {
                         self.cast.status = format!("Invalid fingerprint: {error}");
                         return;
@@ -320,6 +355,7 @@ impl NcastApp {
         params.display_name = device_name();
         let (tx, rx) = mpsc::channel();
         self.cast.worker = Some(rx);
+        self.cast.pending_endpoint = Some(addr);
         self.cast.busy = true;
         self.cast.status = format!("Authenticating with {addr}…");
         std::thread::spawn(move || {
@@ -335,6 +371,7 @@ impl NcastApp {
             session.stop();
         }
         self.cast.worker = None;
+        self.cast.pending_endpoint = None;
         self.cast.busy = false;
         self.cast.status = "Stopped.".into();
     }
@@ -410,6 +447,18 @@ impl NcastApp {
                 return;
             }
         };
+        #[cfg(any(unix, windows))]
+        if let Some(ip) = local_ip {
+            let fp = hex::encode(self.identity.fingerprint());
+            let name = format!("ncast-{}", &fp[..12]);
+            match ncast_discovery::Advertiser::scoped(ip).and_then(|mut advert| {
+                advert.register(&name, &name, bound.port(), &[ip], &[("fp", fp.as_str())])?;
+                Ok(advert)
+            }) {
+                Ok(advert) => self.advertiser = Some(advert),
+                Err(error) => eprintln!("ncast-app: discovery advertisement: {error}"),
+            }
+        }
         self.receive.token = Some(token.encode());
         self.receive.fingerprint = hex::encode(self.identity.fingerprint());
         self.receive.handle = Some(handle);
@@ -430,6 +479,10 @@ impl NcastApp {
     }
 
     fn stop_receive(&mut self) {
+        #[cfg(any(unix, windows))]
+        {
+            self.advertiser = None;
+        }
         if let Some(stop) = &self.receive.stop {
             stop.store(true, Ordering::SeqCst);
         }
@@ -451,10 +504,37 @@ impl NcastApp {
     }
 
     fn poll_workers(&mut self, ctx: &egui::Context) {
+        #[cfg(any(unix, windows))]
+        self.poll_discovery(ctx);
         if let Some(rx) = &self.cast.worker {
             match rx.try_recv() {
                 Ok(Ok(session)) => {
                     self.cast.status = "Authenticated. Media starting…".into();
+                    // Session::connect has authenticated the peer and persisted
+                    // its identity; never persist the single-use token secret.
+                    if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+                        self.store = store;
+                    }
+                    if let Some(endpoint) = self.cast.pending_endpoint.take() {
+                        let stats = session.stats();
+                        if stats.authenticated {
+                            self.cast.address = endpoint.to_string();
+                            self.cast.expect = stats.peer_fingerprint;
+                            self.cast.token.clear();
+                            if self.cast.remember {
+                                let saved = RememberedReceiver {
+                                    endpoint: self.cast.address.clone(),
+                                    fingerprint: self.cast.expect.clone(),
+                                };
+                                if let Err(error) = saved
+                                    .save(&self.home.join("remembered-receiver.json"), &self.store)
+                                {
+                                    self.cast.status =
+                                        format!("Authenticated; saving receiver failed: {error}");
+                                }
+                            }
+                        }
+                    }
                     self.cast.session = Some(session);
                     self.cast.worker = None;
                     self.cast.busy = false;
@@ -481,6 +561,9 @@ impl NcastApp {
             match rx.try_recv() {
                 Ok(Ok(Some(session))) => {
                     self.receive.status = "Peer accepted. Receiving media…".into();
+                    if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+                        self.store = store;
+                    }
                     self.receive.session = Some(session);
                     self.receive.worker = None;
                     self.receive.listening = false;
@@ -527,6 +610,10 @@ impl NcastApp {
                     .unwrap_or_else(|| "Session ended. Start listening to reconnect.".into());
             }
         }
+        #[cfg(any(unix, windows))]
+        if !self.receive.listening {
+            self.advertiser = None;
+        }
         if let Some(frame) = self
             .receive
             .frame_slot
@@ -559,9 +646,106 @@ impl NcastApp {
         }
     }
 
+    #[cfg(any(unix, windows))]
+    fn poll_discovery(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.discovery {
+            match rx.try_recv() {
+                Ok(Ok(found)) => {
+                    self.discovered = found;
+                    self.discovery = None;
+                }
+                Ok(Err(error)) => {
+                    self.cast.status = format!("Discovery failed: {error}");
+                    self.discovery = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.discovery = None,
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(100))
+                }
+            }
+        }
+    }
+
+    #[cfg(any(unix, windows))]
+    fn discovery_ui(&mut self, ui: &mut egui::Ui) {
+        let can_discover =
+            self.discovery.is_none() && !self.cast.busy && self.cast.session.is_none();
+        if ui
+            .add_enabled(can_discover, egui::Button::new("Discover receivers"))
+            .clicked()
+        {
+            match self.selected_local_ip() {
+                Ok(Some(ip)) => {
+                    self.discovered.clear();
+                    let (tx, rx) = mpsc::channel();
+                    self.discovery = Some(rx);
+                    std::thread::spawn(move || {
+                        let result =
+                            ncast_discovery::discover_receivers(ip, Duration::from_secs(3))
+                                .map_err(|e| e.to_string());
+                        let _ = tx.send(result);
+                    });
+                }
+                _ => self.cast.status = "Select the local network IP before discovery.".into(),
+            }
+        }
+        if self.discovery.is_some() {
+            ui.label("Searching the selected interface…");
+        }
+        // Reload trust to avoid using stale or revoked identity records.
+        if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+            self.store = store;
+        }
+        for receiver in &self.discovered {
+            let trusted = self
+                .store
+                .get_by_fingerprint(&receiver.fingerprint)
+                .is_some();
+            let label = format!(
+                "{} · {}{}",
+                receiver.name,
+                receiver.endpoint,
+                if trusted {
+                    " (trusted)"
+                } else {
+                    " (pair first)"
+                }
+            );
+            if ui
+                .add_enabled(
+                    trusted && !self.cast.busy && self.cast.session.is_none(),
+                    egui::Button::new(label),
+                )
+                .clicked()
+            {
+                self.cast.address = receiver.endpoint.to_string();
+                self.cast.expect = receiver.fingerprint.clone();
+                self.cast.token.clear();
+                self.cast.status =
+                    "Receiver selected. Press Cast to authenticate and request consent.".into();
+            }
+        }
+        ui.small("Discovery never grants trust. Unpaired receivers need a fresh pairing token.");
+    }
+
     fn revoke(&mut self, key: &str) {
+        if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+            self.store = store;
+        }
         match self.store.revoke(key) {
-            Ok(true) => {}
+            Ok(true) => {
+                if self.cast.expect == key {
+                    self.cast.remember = false;
+                    self.cast.address.clear();
+                    self.cast.expect.clear();
+                    self.cast.token.clear();
+                    if let Err(error) =
+                        RememberedReceiver::forget(&self.home.join("remembered-receiver.json"))
+                    {
+                        self.cast.status = format!("Forget receiver failed: {error}");
+                    }
+                }
+            }
             Ok(false) => {}
             Err(error) => eprintln!("ncast-app: revoke failed: {error}"),
         }
@@ -751,13 +935,24 @@ impl NcastApp {
             });
 
         ui.separator();
+        #[cfg(any(unix, windows))]
+        self.discovery_ui(ui);
         ui.label("Pairing token from receiver:");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.cast.token)
-                .password(true)
-                .hint_text("ncast://pair?...")
-                .desired_width(f32::INFINITY),
-        );
+        if ui
+            .add_enabled(
+                !self.cast.busy && self.cast.session.is_none(),
+                egui::TextEdit::singleline(&mut self.cast.token)
+                    .password(true)
+                    .hint_text("ncast://pair?...")
+                    .desired_width(f32::INFINITY),
+            )
+            .changed()
+            && !self.cast.token.trim().is_empty()
+        {
+            // A new token must not accidentally reuse the old remembered peer.
+            self.cast.address.clear();
+            self.cast.expect.clear();
+        }
         ui.label("Manual endpoint (optional if the token contains one):");
         ui.add(
             egui::TextEdit::singleline(&mut self.cast.address)
@@ -770,6 +965,23 @@ impl NcastApp {
                 .hint_text("64 hex characters")
                 .desired_width(f32::INFINITY),
         );
+
+        let can_edit = !self.cast.busy && self.cast.session.is_none();
+        if ui
+            .add_enabled(
+                can_edit,
+                egui::Checkbox::new(&mut self.cast.remember, "Remember authenticated receiver"),
+            )
+            .changed()
+            && !self.cast.remember
+        {
+            if let Err(error) =
+                RememberedReceiver::forget(&self.home.join("remembered-receiver.json"))
+            {
+                self.cast.status = format!("Forget receiver failed: {error}");
+            }
+        }
+        ui.small("Pair once; remember the verified receiver, not the single-use token. Receiver consent is still required.");
 
         ui.separator();
         ui.horizontal(|ui| {
@@ -1031,7 +1243,11 @@ fn main() -> eframe::Result<()> {
             // configure. A desktop minimum then exceeds the phone output.
             .with_min_inner_size(if mobile { [1.0, 1.0] } else { [320.0, 400.0] })
             .with_title("Ncast")
-            .with_app_id("org.ncast.Ncast")
+            .with_app_id(if cfg!(target_os = "linux") {
+                "ncast"
+            } else {
+                "org.ncast.Ncast"
+            })
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../ncast-logo.png"))
                     .expect("bundled Ncast logo must be valid PNG"),

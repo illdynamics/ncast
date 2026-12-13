@@ -176,3 +176,166 @@ fn utf8(buf: &[u8; 256]) -> String {
     let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
     String::from_utf8_lossy(&buf[..end]).into_owned()
 }
+
+/// Tightly packed BGRA frame from the native screen stream.
+#[derive(Debug)]
+pub struct ScreenFrame {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+    pub pts_sec: f64,
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn pack_screen_rows(data: &[u8], width: u32, height: u32, stride: usize) -> Option<Vec<u8>> {
+    let row = (width as usize).checked_mul(4)?;
+    let height = height as usize;
+    if row == 0 || height == 0 || stride < row || data.len() < stride.checked_mul(height)? {
+        return None;
+    }
+    let size = row.checked_mul(height)?;
+    if size > 128 * 1024 * 1024 {
+        return None;
+    }
+    let mut packed = Vec::with_capacity(size);
+    for line in data.chunks_exact(stride).take(height) {
+        packed.extend_from_slice(&line[..row]);
+    }
+    Some(packed)
+}
+
+#[cfg(target_os = "macos")]
+type VideoCallback = unsafe extern "C" fn(*const c_void, usize, u32, u32, usize, f64, *mut c_void);
+#[cfg(target_os = "macos")]
+type BoxedVideoFn = Box<dyn FnMut(Result<ScreenFrame, Error>) + Send>;
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn ncast_macos_video_start(
+        width: u32,
+        height: u32,
+        fps: u32,
+        callback: VideoCallback,
+        userdata: *mut c_void,
+        error_out: *mut [u8; 256],
+    ) -> *mut c_void;
+    fn ncast_macos_video_stop(handle: *mut c_void);
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" fn video_trampoline(
+    data: *const c_void,
+    len: usize,
+    width: u32,
+    height: u32,
+    stride: usize,
+    pts_sec: f64,
+    userdata: *mut c_void,
+) {
+    if userdata.is_null() {
+        return;
+    }
+    // SAFETY: native retains the locked pixel buffer for this callback and
+    // serializes callbacks with teardown before releasing userdata.
+    let cb = unsafe { &mut *userdata.cast::<BoxedVideoFn>() };
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if data.is_null() {
+            cb(Err(Error::Unavailable(
+                "ScreenCaptureKit stream stopped".into(),
+            )));
+        } else if pts_sec.is_finite() && len > 0 && len <= 128 * 1024 * 1024 {
+            let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) };
+            if let Some(bgra) = pack_screen_rows(bytes, width, height, stride) {
+                cb(Ok(ScreenFrame {
+                    width,
+                    height,
+                    bgra,
+                    pts_sec,
+                }));
+            }
+        }
+    }));
+}
+
+#[cfg(target_os = "macos")]
+pub struct ScreenVideoCapture {
+    handle: *mut c_void,
+    callback: *mut BoxedVideoFn,
+}
+
+// SAFETY: the native stream serializes its callbacks and stop operation.
+#[cfg(target_os = "macos")]
+unsafe impl Send for ScreenVideoCapture {}
+
+#[cfg(target_os = "macos")]
+impl ScreenVideoCapture {
+    pub fn start<F>(width: u32, height: u32, fps: u32, callback: F) -> Result<Self, Error>
+    where
+        F: FnMut(Result<ScreenFrame, Error>) + Send + 'static,
+    {
+        if !(1..=240).contains(&fps) || width == 0 || height == 0 || width > 8192 || height > 8192 {
+            return Err(Error::Unavailable(
+                "invalid screen capture dimensions or FPS".into(),
+            ));
+        }
+        let callback: Box<BoxedVideoFn> = Box::new(Box::new(callback));
+        let callback = Box::into_raw(callback);
+        let mut error = [0u8; 256];
+        let handle = unsafe {
+            ncast_macos_video_start(
+                width,
+                height,
+                fps,
+                video_trampoline,
+                callback.cast(),
+                &mut error,
+            )
+        };
+        if handle.is_null() {
+            unsafe { drop(Box::from_raw(callback)) };
+            return Err(Error::Unavailable(utf8(&error)));
+        }
+        Ok(Self { handle, callback })
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for ScreenVideoCapture {
+    fn drop(&mut self) {
+        unsafe {
+            ncast_macos_video_stop(self.handle);
+            drop(Box::from_raw(self.callback));
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub struct ScreenVideoCapture {
+    _private: std::convert::Infallible,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl ScreenVideoCapture {
+    pub fn start<F>(_width: u32, _height: u32, _fps: u32, _callback: F) -> Result<Self, Error>
+    where
+        F: FnMut(Result<ScreenFrame, Error>) + Send + 'static,
+    {
+        Err(Error::Unavailable("ScreenCaptureKit requires macOS".into()))
+    }
+}
+
+#[cfg(test)]
+mod screen_tests {
+    use super::pack_screen_rows;
+
+    #[test]
+    fn removes_padding_without_losing_pixels() {
+        let source = [1, 2, 3, 4, 99, 99, 5, 6, 7, 8, 99, 99];
+        assert_eq!(
+            pack_screen_rows(&source, 1, 2, 6),
+            Some(vec![1, 2, 3, 4, 5, 6, 7, 8])
+        );
+        assert!(pack_screen_rows(&source[..11], 1, 2, 6).is_none());
+        assert!(pack_screen_rows(&source, 2, 2, 6).is_none());
+    }
+}

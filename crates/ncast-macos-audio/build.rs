@@ -4,6 +4,7 @@ fn build_native() {
     let mut build = cc::Build::new();
     build
         .file(source)
+        .file("src/macos_screen_video.m")
         .flag("-fobjc-arc")
         .flag("-fmodules")
         .compile("ncast_macos_system_audio");
@@ -20,6 +21,7 @@ fn build_native() {
     }
     // Rebuild when the Objective-C source changes.
     println!("cargo:rerun-if-changed={source}");
+    println!("cargo:rerun-if-changed=src/macos_screen_video.m");
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -10,8 +10,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 #[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -273,21 +271,71 @@ impl TrustStore {
     }
 }
 
+/// A saved receiver locator, never a reusable pairing secret.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct RememberedReceiver {
+    pub endpoint: String,
+    pub fingerprint: String,
+}
+
+impl RememberedReceiver {
+    /// Only restore a locator for an identity still trusted by this device.
+    pub fn load(path: &Path, trust: &TrustStore) -> Result<Option<Self>, SecurityError> {
+        let data = match fs::read(path) {
+            Ok(data) => data,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let saved: Self =
+            serde_json::from_slice(&data).map_err(|e| SecurityError::Store(e.to_string()))?;
+        if saved.endpoint.parse::<std::net::SocketAddr>().is_err()
+            || trust.get_by_fingerprint(&saved.fingerprint).is_none()
+        {
+            return Ok(None);
+        }
+        Ok(Some(saved))
+    }
+
+    /// Save only after successful mutual authentication. The trust store is
+    /// authoritative; an endpoint or discovery advertisement never grants trust.
+    pub fn save(&self, path: &Path, trust: &TrustStore) -> Result<(), SecurityError> {
+        if self.endpoint.parse::<std::net::SocketAddr>().is_err()
+            || trust.get_by_fingerprint(&self.fingerprint).is_none()
+        {
+            return Err(SecurityError::Store(
+                "receiver is not trusted or endpoint invalid".into(),
+            ));
+        }
+        let bytes =
+            serde_json::to_vec_pretty(self).map_err(|e| SecurityError::Store(e.to_string()))?;
+        atomic_write(path, &bytes, 0o600)
+    }
+
+    pub fn forget(path: &Path) -> Result<(), SecurityError> {
+        match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
 #[cfg_attr(not(unix), allow(unused_variables))]
 fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> Result<(), SecurityError> {
-    let tmp = path.with_extension("tmp");
-    let mut opts = fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    // A fixed .tmp path lets concurrent writers truncate each other's data
+    // and follows a pre-existing symlink. Create an exclusive, private file
+    // beside the destination, then atomically replace it on Unix and Windows.
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
     #[cfg(unix)]
-    {
-        opts.mode(mode);
-    }
-    opts.open(&tmp)?.write_all(bytes)?;
-    fs::rename(&tmp, path)?;
-    #[cfg(unix)]
-    {
-        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
-    }
+    tmp.as_file()
+        .set_permissions(fs::Permissions::from_mode(mode))?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -690,6 +738,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn simultaneous_atomic_writes_preserve_complete_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("record.json");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let workers: Vec<_> = (0..8u8)
+            .map(|byte| {
+                let path = path.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    for _ in 0..10 {
+                        atomic_write(&path, &vec![byte; 8192], 0o600).unwrap();
+                        let observed = fs::read(&path).unwrap();
+                        assert_eq!(observed.len(), 8192);
+                        assert!(observed.iter().all(|b| *b == observed[0]));
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_does_not_follow_legacy_temporary_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("unrelated");
+        fs::write(&victim, b"preserve").unwrap();
+        let path = dir.path().join("record.json");
+        std::os::unix::fs::symlink(&victim, path.with_extension("tmp")).unwrap();
+        atomic_write(&path, b"private record", 0o600).unwrap();
+        assert_eq!(fs::read(victim).unwrap(), b"preserve");
+        assert_eq!(fs::read(&path).unwrap(), b"private record");
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    #[test]
     fn identity_roundtrip_and_verify() {
         let id = Identity::generate();
         let msg = b"hello";
@@ -842,5 +933,38 @@ mod tests {
             assert_eq!(meta.permissions().mode() & 0o777, 0o600);
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod remembered_receiver_tests {
+    use super::*;
+
+    #[test]
+    fn remembered_receiver_contains_no_secret_and_revocation_invalidates_it() {
+        let dir = std::env::temp_dir().join(format!("ncast-remembered-{}", rand::random::<u64>()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut trust = TrustStore::open(dir.join("peers.json")).unwrap();
+        let identity = Identity::generate();
+        let saved = RememberedReceiver {
+            endpoint: "127.0.0.1:47878".into(),
+            fingerprint: fingerprint_hex(&identity.public_key()),
+        };
+        let path = dir.join("receiver.json");
+        assert!(saved.save(&path, &trust).is_err());
+        trust
+            .trust_identity("receiver", &identity.public_key())
+            .unwrap();
+        saved.save(&path, &trust).unwrap();
+        assert_eq!(
+            RememberedReceiver::load(&path, &trust).unwrap(),
+            Some(saved.clone())
+        );
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(json.as_object().unwrap().len(), 2);
+        trust.revoke(&saved.fingerprint).unwrap();
+        assert!(RememberedReceiver::load(&path, &trust).unwrap().is_none());
+        RememberedReceiver::forget(&path).unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 }
