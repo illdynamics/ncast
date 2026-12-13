@@ -10,8 +10,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 #[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -324,19 +322,20 @@ impl RememberedReceiver {
 
 #[cfg_attr(not(unix), allow(unused_variables))]
 fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> Result<(), SecurityError> {
-    let tmp = path.with_extension("tmp");
-    let mut opts = fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    // A fixed .tmp path lets concurrent writers truncate each other's data
+    // and follows a pre-existing symlink. Create an exclusive, private file
+    // beside the destination, then atomically replace it on Unix and Windows.
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
     #[cfg(unix)]
-    {
-        opts.mode(mode);
-    }
-    opts.open(&tmp)?.write_all(bytes)?;
-    fs::rename(&tmp, path)?;
-    #[cfg(unix)]
-    {
-        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
-    }
+    tmp.as_file()
+        .set_permissions(fs::Permissions::from_mode(mode))?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -737,6 +736,49 @@ fn push_len(h: &mut Sha256, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simultaneous_atomic_writes_preserve_complete_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("record.json");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let workers: Vec<_> = (0..8u8)
+            .map(|byte| {
+                let path = path.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    for _ in 0..10 {
+                        atomic_write(&path, &vec![byte; 8192], 0o600).unwrap();
+                        let observed = fs::read(&path).unwrap();
+                        assert_eq!(observed.len(), 8192);
+                        assert!(observed.iter().all(|b| *b == observed[0]));
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_does_not_follow_legacy_temporary_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("unrelated");
+        fs::write(&victim, b"preserve").unwrap();
+        let path = dir.path().join("record.json");
+        std::os::unix::fs::symlink(&victim, path.with_extension("tmp")).unwrap();
+        atomic_write(&path, b"private record", 0o600).unwrap();
+        assert_eq!(fs::read(victim).unwrap(), b"preserve");
+        assert_eq!(fs::read(&path).unwrap(), b"private record");
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
 
     #[test]
     fn identity_roundtrip_and_verify() {

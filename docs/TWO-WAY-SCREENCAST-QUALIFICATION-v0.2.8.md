@@ -86,3 +86,41 @@ work. Historical reports: `docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md`
 - Physical Test A (Nuxel -> Mac) and Test B (Mac -> Nuxel): real full screen +
   digital system playback audio over ZeroTier, foreground.
 - Remembered-receiver + discovery acceptance and negative tests.
+
+## Security and regression recheck — 2026-12-13
+
+Starting revision for this recheck: `d0cfb14706edd8b8a95cd784953f6c4ee41dee83`.
+Version remains 0.2.7. Existing uncommitted atomic-write hardening and a
+revocation regression were preserved and reviewed.
+
+- Reproduced tokenless reconnect accepting a receiver revoked while manual
+  consent was pending. The sender then recreated trust. Both handshake sides
+  now reload trust after consent; tokenless sender reconnects do not write
+  trust. Regression covers sender-side revocation, receiver-side revocation,
+  and successful reconnect when neither side revoked trust.
+- Private atomic writes use exclusive same-directory temporary files and
+  replacement instead of a predictable temporary path. Tests passed for
+  concurrent complete-record writes and resistance to a legacy temporary-path
+  symlink. This does not establish cross-process transactional trust updates
+  or Windows ACL qualification; those remain outstanding.
+- PASS: formatting, strict locked workspace Clippy, version consistency,
+  9 Python conformance tests, 15 JavaScript vectors, actionlint, security tests,
+  targeted revocation regression, and independent-process native interop.
+- FAIL: full locked workspace tests timed out in
+  `app_sink_delivers_decoded_rgba_frames`. That test passed in isolation.
+  A separate security/session test run timed out in both decoded-media tests
+  and emitted GLib bad-file-descriptor warnings. Root cause remains unresolved;
+  the full suite is not qualified. Diagnostic interop is regression evidence
+  only, not physical full-screen/audio acceptance.
+- Existing package preflight failed Windows bundled VP8 ICE binding to
+  loopback; see the platform report. No successful complete artifact matrix.
+- Nuxel SSH connectivity was checked with strict known-host verification;
+  its installed package reports 0.2.7. No physical GUI, audible playback,
+  launcher reboot, or ten-minute acceptance was performed in this recheck.
+- No version bump, main merge, tag or release publication. Mobile media remains
+  unimplemented. These are outstanding engineering/qualification gates, not
+  evidence of an OS limitation. DMA-BUF remains deferred.
+
+Earlier audio buffer counts establish decode activity, not measured audibility
+or owner audio confirmation. Earlier candidate claims are historical records
+and have not been independently requalified by this recheck.
