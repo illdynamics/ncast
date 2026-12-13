@@ -273,6 +273,53 @@ impl TrustStore {
     }
 }
 
+/// A saved receiver locator, never a reusable pairing secret.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct RememberedReceiver {
+    pub endpoint: String,
+    pub fingerprint: String,
+}
+
+impl RememberedReceiver {
+    /// Only restore a locator for an identity still trusted by this device.
+    pub fn load(path: &Path, trust: &TrustStore) -> Result<Option<Self>, SecurityError> {
+        let data = match fs::read(path) {
+            Ok(data) => data,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let saved: Self =
+            serde_json::from_slice(&data).map_err(|e| SecurityError::Store(e.to_string()))?;
+        if saved.endpoint.parse::<std::net::SocketAddr>().is_err()
+            || trust.get_by_fingerprint(&saved.fingerprint).is_none()
+        {
+            return Ok(None);
+        }
+        Ok(Some(saved))
+    }
+
+    /// Save only after successful mutual authentication. The trust store is
+    /// authoritative; an endpoint or discovery advertisement never grants trust.
+    pub fn save(&self, path: &Path, trust: &TrustStore) -> Result<(), SecurityError> {
+        if self.endpoint.parse::<std::net::SocketAddr>().is_err()
+            || trust.get_by_fingerprint(&self.fingerprint).is_none()
+        {
+            return Err(SecurityError::Store("receiver is not trusted or endpoint invalid".into()));
+        }
+        let bytes = serde_json::to_vec_pretty(self)
+            .map_err(|e| SecurityError::Store(e.to_string()))?;
+        atomic_write(path, &bytes, 0o600)
+    }
+
+    pub fn forget(path: &Path) -> Result<(), SecurityError> {
+        match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
 #[cfg_attr(not(unix), allow(unused_variables))]
 fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> Result<(), SecurityError> {
     let tmp = path.with_extension("tmp");
@@ -842,5 +889,33 @@ mod tests {
             assert_eq!(meta.permissions().mode() & 0o777, 0o600);
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod remembered_receiver_tests {
+    use super::*;
+
+    #[test]
+    fn remembered_receiver_contains_no_secret_and_revocation_invalidates_it() {
+        let dir = std::env::temp_dir().join(format!("ncast-remembered-{}", rand::random::<u64>()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut trust = TrustStore::open(dir.join("peers.json")).unwrap();
+        let identity = Identity::generate();
+        let saved = RememberedReceiver {
+            endpoint: "127.0.0.1:47878".into(),
+            fingerprint: fingerprint_hex(&identity.public_key()),
+        };
+        let path = dir.join("receiver.json");
+        assert!(saved.save(&path, &trust).is_err());
+        trust.trust_identity("receiver", &identity.public_key()).unwrap();
+        saved.save(&path, &trust).unwrap();
+        assert_eq!(RememberedReceiver::load(&path, &trust).unwrap(), Some(saved.clone()));
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(json.as_object().unwrap().len(), 2);
+        trust.revoke(&saved.fingerprint).unwrap();
+        assert!(RememberedReceiver::load(&path, &trust).unwrap().is_none());
+        RememberedReceiver::forget(&path).unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 }

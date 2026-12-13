@@ -11,7 +11,7 @@ use ncast_media::{
     new_frame_slot, AudioSourceKind, DisplayMode, FrameSlot, MediaConfig, VideoCodec,
     VideoSourceKind,
 };
-use ncast_security::{decode_fingerprint, Identity, PairingToken, TrustStore};
+use ncast_security::{decode_fingerprint, Identity, PairingToken, RememberedReceiver, TrustStore};
 use ncast_session::{
     Consent, ConsentHandle, PeerInfo, Receiver, ReceiverParams, SenderParams, Session, SessionStats,
 };
@@ -132,6 +132,8 @@ struct CastUi {
     address: String,
     token: String,
     expect: String,
+    remember: bool,
+    pending_endpoint: Option<SocketAddr>,
     session: Option<Arc<Session>>,
     worker: Option<mpsc::Receiver<Result<Arc<Session>, String>>>,
     status: String,
@@ -190,6 +192,11 @@ impl NcastApp {
         let home = app_home();
         let identity = Identity::load_or_create(&home.join("identity.key"))?;
         let store = TrustStore::open(home.join("peers.json"))?;
+        let remembered = RememberedReceiver::load(&home.join("remembered-receiver.json"), &store)
+            .unwrap_or_else(|error| {
+                eprintln!("ncast-app: could not read remembered receiver: {error}");
+                None
+            });
         let logo = load_logo(cc);
         Ok(Self {
             home,
@@ -199,12 +206,18 @@ impl NcastApp {
             tab: Tab::Cast,
             cast: CastUi {
                 cfg: CastConfig::default(),
-                address: String::new(),
+                address: remembered.as_ref().map(|r| r.endpoint.clone()).unwrap_or_default(),
                 token: String::new(),
-                expect: String::new(),
+                expect: remembered.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default(),
+                remember: remembered.is_some(),
+                pending_endpoint: None,
                 session: None,
                 worker: None,
-                status: "Ready. Paste a pairing token and press Cast.".into(),
+                status: if remembered.is_some() {
+                    "Remembered receiver ready. Press Cast to reconnect.".into()
+                } else {
+                    "Ready. Paste a pairing token and press Cast.".into()
+                },
                 busy: false,
             },
             receive: ReceiveUi::default(),
@@ -320,6 +333,7 @@ impl NcastApp {
         params.display_name = device_name();
         let (tx, rx) = mpsc::channel();
         self.cast.worker = Some(rx);
+        self.cast.pending_endpoint = Some(addr);
         self.cast.busy = true;
         self.cast.status = format!("Authenticating with {addr}…");
         std::thread::spawn(move || {
@@ -335,6 +349,7 @@ impl NcastApp {
             session.stop();
         }
         self.cast.worker = None;
+        self.cast.pending_endpoint = None;
         self.cast.busy = false;
         self.cast.status = "Stopped.".into();
     }
@@ -455,6 +470,28 @@ impl NcastApp {
             match rx.try_recv() {
                 Ok(Ok(session)) => {
                     self.cast.status = "Authenticated. Media starting…".into();
+                    // Session::connect has authenticated the peer and persisted
+                    // its identity; never persist the single-use token secret.
+                    if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+                        self.store = store;
+                    }
+                    if let Some(endpoint) = self.cast.pending_endpoint.take() {
+                        let stats = session.stats();
+                        if stats.authenticated {
+                            self.cast.address = endpoint.to_string();
+                            self.cast.expect = stats.peer_fingerprint;
+                            self.cast.token.clear();
+                            if self.cast.remember {
+                                let saved = RememberedReceiver {
+                                    endpoint: self.cast.address.clone(),
+                                    fingerprint: self.cast.expect.clone(),
+                                };
+                                if let Err(error) = saved.save(&self.home.join("remembered-receiver.json"), &self.store) {
+                                    self.cast.status = format!("Authenticated; saving receiver failed: {error}");
+                                }
+                            }
+                        }
+                    }
                     self.cast.session = Some(session);
                     self.cast.worker = None;
                     self.cast.busy = false;
@@ -481,6 +518,9 @@ impl NcastApp {
             match rx.try_recv() {
                 Ok(Ok(Some(session))) => {
                     self.receive.status = "Peer accepted. Receiving media…".into();
+                    if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+                        self.store = store;
+                    }
                     self.receive.session = Some(session);
                     self.receive.worker = None;
                     self.receive.listening = false;
@@ -560,8 +600,21 @@ impl NcastApp {
     }
 
     fn revoke(&mut self, key: &str) {
+        if let Ok(store) = TrustStore::open(self.home.join("peers.json")) {
+            self.store = store;
+        }
         match self.store.revoke(key) {
-            Ok(true) => {}
+            Ok(true) => {
+                if self.cast.expect == key {
+                    self.cast.remember = false;
+                    self.cast.address.clear();
+                    self.cast.expect.clear();
+                    self.cast.token.clear();
+                    if let Err(error) = RememberedReceiver::forget(&self.home.join("remembered-receiver.json")) {
+                        self.cast.status = format!("Forget receiver failed: {error}");
+                    }
+                }
+            }
             Ok(false) => {}
             Err(error) => eprintln!("ncast-app: revoke failed: {error}"),
         }
@@ -770,6 +823,16 @@ impl NcastApp {
                 .hint_text("64 hex characters")
                 .desired_width(f32::INFINITY),
         );
+
+        let can_edit = !self.cast.busy && self.cast.session.is_none();
+        if ui.add_enabled(can_edit, egui::Checkbox::new(&mut self.cast.remember, "Remember authenticated receiver")).changed()
+            && !self.cast.remember
+        {
+            if let Err(error) = RememberedReceiver::forget(&self.home.join("remembered-receiver.json")) {
+                self.cast.status = format!("Forget receiver failed: {error}");
+            }
+        }
+        ui.small("Pair once; remember the verified receiver, not the single-use token. Receiver consent is still required.");
 
         ui.separator();
         ui.horizontal(|ui| {
@@ -1031,7 +1094,7 @@ fn main() -> eframe::Result<()> {
             // configure. A desktop minimum then exceeds the phone output.
             .with_min_inner_size(if mobile { [1.0, 1.0] } else { [320.0, 400.0] })
             .with_title("Ncast")
-            .with_app_id("org.ncast.Ncast")
+            .with_app_id(if cfg!(target_os = "linux") { "ncast" } else { "org.ncast.Ncast" })
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../ncast-logo.png"))
                     .expect("bundled Ncast logo must be valid PNG"),

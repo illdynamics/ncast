@@ -75,6 +75,9 @@ install -m 0644 packaging/nuxel/org.ncast.Ncast.desktop %{buildroot}%{_datadir}/
 install -d %{buildroot}%{_datadir}/metainfo
 install -m 0644 packaging/nuxel/org.ncast.Ncast.metainfo.xml %{buildroot}%{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 
+install -d %{buildroot}%{_datadir}/pixmaps
+install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/pixmaps/ncast.png
+
 install -d %{buildroot}%{_datadir}/icons/hicolor/512x512/apps
 install -m 0644 ncast-logo.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/ncast.png
 install -d %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
@@ -95,9 +98,10 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/metainfo/org.ncast.Ncast.metainfo.xml
 %{_datadir}/icons/hicolor/512x512/apps/ncast.png
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
+%{_datadir}/pixmaps/ncast.png
 
 %changelog
-* 2026-12-13 2026 Ncast contributors - 0.2.7-1
+* Sun Dec 13 2026 Ncast contributors - 0.2.7-1
 - Two-way Penguin test-pattern casting, native capture and system audio; DMA-BUF zero-copy and ScreenCaptureKit screen capture deferred to v0.2.8.
 
 * Sat Dec 12 2026 Ncast contributors - 0.2.6-1
