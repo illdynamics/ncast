@@ -212,9 +212,15 @@ impl NcastApp {
             tab: Tab::Cast,
             cast: CastUi {
                 cfg: CastConfig::default(),
-                address: remembered.as_ref().map(|r| r.endpoint.clone()).unwrap_or_default(),
+                address: remembered
+                    .as_ref()
+                    .map(|r| r.endpoint.clone())
+                    .unwrap_or_default(),
                 token: String::new(),
-                expect: remembered.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default(),
+                expect: remembered
+                    .as_ref()
+                    .map(|r| r.fingerprint.clone())
+                    .unwrap_or_default(),
                 remember: remembered.is_some(),
                 pending_endpoint: None,
                 session: None,
@@ -474,7 +480,9 @@ impl NcastApp {
 
     fn stop_receive(&mut self) {
         #[cfg(any(unix, windows))]
-        { self.advertiser = None; }
+        {
+            self.advertiser = None;
+        }
         if let Some(stop) = &self.receive.stop {
             stop.store(true, Ordering::SeqCst);
         }
@@ -518,8 +526,11 @@ impl NcastApp {
                                     endpoint: self.cast.address.clone(),
                                     fingerprint: self.cast.expect.clone(),
                                 };
-                                if let Err(error) = saved.save(&self.home.join("remembered-receiver.json"), &self.store) {
-                                    self.cast.status = format!("Authenticated; saving receiver failed: {error}");
+                                if let Err(error) = saved
+                                    .save(&self.home.join("remembered-receiver.json"), &self.store)
+                                {
+                                    self.cast.status =
+                                        format!("Authenticated; saving receiver failed: {error}");
                                 }
                             }
                         }
@@ -600,7 +611,9 @@ impl NcastApp {
             }
         }
         #[cfg(any(unix, windows))]
-        if !self.receive.listening { self.advertiser = None; }
+        if !self.receive.listening {
+            self.advertiser = None;
+        }
         if let Some(frame) = self
             .receive
             .frame_slot
@@ -646,23 +659,30 @@ impl NcastApp {
                     self.discovery = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.discovery = None,
-                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(100))
+                }
             }
         }
     }
 
     #[cfg(any(unix, windows))]
     fn discovery_ui(&mut self, ui: &mut egui::Ui) {
-        let can_discover = self.discovery.is_none() && !self.cast.busy && self.cast.session.is_none();
-        if ui.add_enabled(can_discover, egui::Button::new("Discover receivers")).clicked() {
+        let can_discover =
+            self.discovery.is_none() && !self.cast.busy && self.cast.session.is_none();
+        if ui
+            .add_enabled(can_discover, egui::Button::new("Discover receivers"))
+            .clicked()
+        {
             match self.selected_local_ip() {
                 Ok(Some(ip)) => {
                     self.discovered.clear();
                     let (tx, rx) = mpsc::channel();
                     self.discovery = Some(rx);
                     std::thread::spawn(move || {
-                        let result = ncast_discovery::discover_receivers(ip, Duration::from_secs(3))
-                            .map_err(|e| e.to_string());
+                        let result =
+                            ncast_discovery::discover_receivers(ip, Duration::from_secs(3))
+                                .map_err(|e| e.to_string());
                         let _ = tx.send(result);
                     });
                 }
@@ -677,13 +697,32 @@ impl NcastApp {
             self.store = store;
         }
         for receiver in &self.discovered {
-            let trusted = self.store.get_by_fingerprint(&receiver.fingerprint).is_some();
-            let label = format!("{} · {}{}", receiver.name, receiver.endpoint, if trusted { " (trusted)" } else { " (pair first)" });
-            if ui.add_enabled(trusted && !self.cast.busy && self.cast.session.is_none(), egui::Button::new(label)).clicked() {
+            let trusted = self
+                .store
+                .get_by_fingerprint(&receiver.fingerprint)
+                .is_some();
+            let label = format!(
+                "{} · {}{}",
+                receiver.name,
+                receiver.endpoint,
+                if trusted {
+                    " (trusted)"
+                } else {
+                    " (pair first)"
+                }
+            );
+            if ui
+                .add_enabled(
+                    trusted && !self.cast.busy && self.cast.session.is_none(),
+                    egui::Button::new(label),
+                )
+                .clicked()
+            {
                 self.cast.address = receiver.endpoint.to_string();
                 self.cast.expect = receiver.fingerprint.clone();
                 self.cast.token.clear();
-                self.cast.status = "Receiver selected. Press Cast to authenticate and request consent.".into();
+                self.cast.status =
+                    "Receiver selected. Press Cast to authenticate and request consent.".into();
             }
         }
         ui.small("Discovery never grants trust. Unpaired receivers need a fresh pairing token.");
@@ -700,7 +739,9 @@ impl NcastApp {
                     self.cast.address.clear();
                     self.cast.expect.clear();
                     self.cast.token.clear();
-                    if let Err(error) = RememberedReceiver::forget(&self.home.join("remembered-receiver.json")) {
+                    if let Err(error) =
+                        RememberedReceiver::forget(&self.home.join("remembered-receiver.json"))
+                    {
                         self.cast.status = format!("Forget receiver failed: {error}");
                     }
                 }
@@ -897,13 +938,17 @@ impl NcastApp {
         #[cfg(any(unix, windows))]
         self.discovery_ui(ui);
         ui.label("Pairing token from receiver:");
-        if ui.add_enabled(
-            !self.cast.busy && self.cast.session.is_none(),
-            egui::TextEdit::singleline(&mut self.cast.token)
-                .password(true)
-                .hint_text("ncast://pair?...")
-                .desired_width(f32::INFINITY),
-        ).changed() && !self.cast.token.trim().is_empty() {
+        if ui
+            .add_enabled(
+                !self.cast.busy && self.cast.session.is_none(),
+                egui::TextEdit::singleline(&mut self.cast.token)
+                    .password(true)
+                    .hint_text("ncast://pair?...")
+                    .desired_width(f32::INFINITY),
+            )
+            .changed()
+            && !self.cast.token.trim().is_empty()
+        {
             // A new token must not accidentally reuse the old remembered peer.
             self.cast.address.clear();
             self.cast.expect.clear();
@@ -922,10 +967,17 @@ impl NcastApp {
         );
 
         let can_edit = !self.cast.busy && self.cast.session.is_none();
-        if ui.add_enabled(can_edit, egui::Checkbox::new(&mut self.cast.remember, "Remember authenticated receiver")).changed()
+        if ui
+            .add_enabled(
+                can_edit,
+                egui::Checkbox::new(&mut self.cast.remember, "Remember authenticated receiver"),
+            )
+            .changed()
             && !self.cast.remember
         {
-            if let Err(error) = RememberedReceiver::forget(&self.home.join("remembered-receiver.json")) {
+            if let Err(error) =
+                RememberedReceiver::forget(&self.home.join("remembered-receiver.json"))
+            {
                 self.cast.status = format!("Forget receiver failed: {error}");
             }
         }
@@ -1191,7 +1243,11 @@ fn main() -> eframe::Result<()> {
             // configure. A desktop minimum then exceeds the phone output.
             .with_min_inner_size(if mobile { [1.0, 1.0] } else { [320.0, 400.0] })
             .with_title("Ncast")
-            .with_app_id(if cfg!(target_os = "linux") { "ncast" } else { "org.ncast.Ncast" })
+            .with_app_id(if cfg!(target_os = "linux") {
+                "ncast"
+            } else {
+                "org.ncast.Ncast"
+            })
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../ncast-logo.png"))
                     .expect("bundled Ncast logo must be valid PNG"),

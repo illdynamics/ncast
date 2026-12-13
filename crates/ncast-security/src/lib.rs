@@ -304,10 +304,12 @@ impl RememberedReceiver {
         if self.endpoint.parse::<std::net::SocketAddr>().is_err()
             || trust.get_by_fingerprint(&self.fingerprint).is_none()
         {
-            return Err(SecurityError::Store("receiver is not trusted or endpoint invalid".into()));
+            return Err(SecurityError::Store(
+                "receiver is not trusted or endpoint invalid".into(),
+            ));
         }
-        let bytes = serde_json::to_vec_pretty(self)
-            .map_err(|e| SecurityError::Store(e.to_string()))?;
+        let bytes =
+            serde_json::to_vec_pretty(self).map_err(|e| SecurityError::Store(e.to_string()))?;
         atomic_write(path, &bytes, 0o600)
     }
 
@@ -908,9 +910,14 @@ mod remembered_receiver_tests {
         };
         let path = dir.join("receiver.json");
         assert!(saved.save(&path, &trust).is_err());
-        trust.trust_identity("receiver", &identity.public_key()).unwrap();
+        trust
+            .trust_identity("receiver", &identity.public_key())
+            .unwrap();
         saved.save(&path, &trust).unwrap();
-        assert_eq!(RememberedReceiver::load(&path, &trust).unwrap(), Some(saved.clone()));
+        assert_eq!(
+            RememberedReceiver::load(&path, &trust).unwrap(),
+            Some(saved.clone())
+        );
         let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(json.as_object().unwrap().len(), 2);
         trust.revoke(&saved.fingerprint).unwrap();

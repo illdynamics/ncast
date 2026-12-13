@@ -205,8 +205,7 @@ fn pack_screen_rows(data: &[u8], width: u32, height: u32, stride: usize) -> Opti
 }
 
 #[cfg(target_os = "macos")]
-type VideoCallback =
-    unsafe extern "C" fn(*const c_void, usize, u32, u32, usize, f64, *mut c_void);
+type VideoCallback = unsafe extern "C" fn(*const c_void, usize, u32, u32, usize, f64, *mut c_void);
 #[cfg(target_os = "macos")]
 type BoxedVideoFn = Box<dyn FnMut(Result<ScreenFrame, Error>) + Send>;
 
@@ -241,11 +240,18 @@ unsafe extern "C" fn video_trampoline(
     let cb = unsafe { &mut *userdata.cast::<BoxedVideoFn>() };
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if data.is_null() {
-            cb(Err(Error::Unavailable("ScreenCaptureKit stream stopped".into())));
+            cb(Err(Error::Unavailable(
+                "ScreenCaptureKit stream stopped".into(),
+            )));
         } else if pts_sec.is_finite() && len > 0 && len <= 128 * 1024 * 1024 {
             let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) };
             if let Some(bgra) = pack_screen_rows(bytes, width, height, stride) {
-                cb(Ok(ScreenFrame { width, height, bgra, pts_sec }));
+                cb(Ok(ScreenFrame {
+                    width,
+                    height,
+                    bgra,
+                    pts_sec,
+                }));
             }
         }
     }));
@@ -268,13 +274,22 @@ impl ScreenVideoCapture {
         F: FnMut(Result<ScreenFrame, Error>) + Send + 'static,
     {
         if !(1..=240).contains(&fps) || width == 0 || height == 0 || width > 8192 || height > 8192 {
-            return Err(Error::Unavailable("invalid screen capture dimensions or FPS".into()));
+            return Err(Error::Unavailable(
+                "invalid screen capture dimensions or FPS".into(),
+            ));
         }
         let callback: Box<BoxedVideoFn> = Box::new(Box::new(callback));
         let callback = Box::into_raw(callback);
         let mut error = [0u8; 256];
         let handle = unsafe {
-            ncast_macos_video_start(width, height, fps, video_trampoline, callback.cast(), &mut error)
+            ncast_macos_video_start(
+                width,
+                height,
+                fps,
+                video_trampoline,
+                callback.cast(),
+                &mut error,
+            )
         };
         if handle.is_null() {
             unsafe { drop(Box::from_raw(callback)) };
@@ -316,7 +331,10 @@ mod screen_tests {
     #[test]
     fn removes_padding_without_losing_pixels() {
         let source = [1, 2, 3, 4, 99, 99, 5, 6, 7, 8, 99, 99];
-        assert_eq!(pack_screen_rows(&source, 1, 2, 6), Some(vec![1, 2, 3, 4, 5, 6, 7, 8]));
+        assert_eq!(
+            pack_screen_rows(&source, 1, 2, 6),
+            Some(vec![1, 2, 3, 4, 5, 6, 7, 8])
+        );
         assert!(pack_screen_rows(&source[..11], 1, 2, 6).is_none());
         assert!(pack_screen_rows(&source, 2, 2, 6).is_none());
     }

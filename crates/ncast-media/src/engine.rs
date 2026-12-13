@@ -584,15 +584,22 @@ fn build_macos_screen_video_bin(
     let (tx, rx) = mpsc::sync_channel::<ncast_macos_audio::ScreenFrame>(2);
     let failed = Arc::new(AtomicBool::new(false));
     let native_failed = failed.clone();
-    let capture = ncast_macos_audio::ScreenVideoCapture::start(width, height, fps, move |event| {
-        match event {
-            Ok(frame) => { let _ = tx.try_send(frame); }
-            Err(_) => native_failed.store(true, Ordering::SeqCst),
-        }
-    })
-    .map_err(|e| MediaError::Unsupported(format!("ScreenCaptureKit video: {e}")))?;
-    let first = rx.recv_timeout(Duration::from_secs(8))
-        .map_err(|_| MediaError::Unsupported("ScreenCaptureKit produced no initial frame".into()))?;
+    let capture =
+        ncast_macos_audio::ScreenVideoCapture::start(
+            width,
+            height,
+            fps,
+            move |event| match event {
+                Ok(frame) => {
+                    let _ = tx.try_send(frame);
+                }
+                Err(_) => native_failed.store(true, Ordering::SeqCst),
+            },
+        )
+        .map_err(|e| MediaError::Unsupported(format!("ScreenCaptureKit video: {e}")))?;
+    let first = rx.recv_timeout(Duration::from_secs(8)).map_err(|_| {
+        MediaError::Unsupported("ScreenCaptureKit produced no initial frame".into())
+    })?;
     let set_caps = move |appsrc: &gst_app::AppSrc, w: u32, h: u32| {
         appsrc.set_caps(Some(
             &gst::Caps::builder("video/x-raw")
@@ -642,7 +649,9 @@ fn build_macos_screen_video_bin(
                 let mut buffer = gst::Buffer::from_slice(frame.bgra);
                 {
                     let b = buffer.make_mut();
-                    b.set_pts(first_running + gst::ClockTime::from_nseconds((elapsed * 1e9) as u64));
+                    b.set_pts(
+                        first_running + gst::ClockTime::from_nseconds((elapsed * 1e9) as u64),
+                    );
                     b.set_duration(duration);
                 }
                 if appsrc.push_buffer(buffer).is_err() {
@@ -1005,8 +1014,10 @@ fn screen_source_description() -> Result<String> {
     }
     // A bare PipeWire source is not an authorized desktop-capture session.
     // Use the explicit node above or a genuine X11 desktop, not XWayland.
-    if factory_exists("ximagesrc") && std::env::var_os("DISPLAY").is_some()
-        && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+    if factory_exists("ximagesrc")
+        && std::env::var_os("DISPLAY").is_some()
+        && std::env::var_os("WAYLAND_DISPLAY").is_none()
+    {
         return Ok("ximagesrc use-damage=false do-timestamp=true".into());
     }
     Err(MediaError::Unsupported(
@@ -1147,7 +1158,9 @@ fn audio_source_description(kind: AudioSourceKind) -> Result<String> {
         if factory_exists("wasapisrc") {
             return Ok("wasapisrc loopback=true".into());
         }
-        return Err(MediaError::Unsupported("Windows playback capture requires WASAPI loopback".into()));
+        return Err(MediaError::Unsupported(
+            "Windows playback capture requires WASAPI loopback".into(),
+        ));
     }
     audio_source_common(kind, &["wasapi2src", "wasapisrc", "autoaudiosrc"])
 }
