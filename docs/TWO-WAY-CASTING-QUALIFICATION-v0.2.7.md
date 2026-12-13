@@ -414,3 +414,43 @@ continuing GPU/DMA-BUF implementation before completing the release.
   real wlroots screencopy / DMA-BUF export, system audio paths implemented).
 - DMA-BUF capture boundary: PASS. End-to-end zero-copy encode/render: BLOCKED
   (documented above). Version bump and release remain pending these gates.
+
+## Session resume — 2026-12-13 (execution agent, DMA-BUF + release)
+
+### Version bump and source finalization
+
+- Bumped the entire repository to `v0.2.7` (workspace/lockfile, VERSION, spec
+  files, AppStream metainfo, macOS bundle, Windows NSIS, Android versionCode 8,
+  iOS MARKETING/CURRENT_PROJECT_VERSION 8). `tools/check_version.py` reports
+  "All platform version metadata is consistent."
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  and `cargo test --workspace` all pass (23 test targets, 0 failures).
+- Committed and pushed `3de9baa` to `cs/ncast-v0.2.7-ultimate-two-way-penguin`;
+  PR #12 is updated with the completed evidence.
+
+### DMA-BUF export capture (verified)
+
+- `crates/ncast-screen` now offers `DmaBufCapture` via
+  `zwlr_export_dmabuf_manager_v1`; runtime proof as the graphical user:
+  `frame 720x1520 stride=2880 format=Bgrx bytes=4377600`, `captured=10`.
+  This removes the compositor-side `wl_shm` copy at the capture boundary.
+
+### End-to-end zero-copy gate: BLOCKED (driver/OS level, evidence)
+
+- `glupload` cannot import the exported LINEAR XRGB8888 DMA-BUF into GL on this
+  Mali-G76/Panfrost stack: `--import` probe prints "GPU import timed out" even
+  with the correct `nuxel-graphics-profile env native:ncast` (Kbase EGL vendor).
+  `libgstopengl.so`, `libgstv4l2codecs.so`, `libgstvideo4linux2.so`, and
+  `libgstkms.so` are shipped `.nuxel-disabled` (un-owned by any RPM). Software
+  VP8/H.264 is therefore the only encode path; no hardware codec is available.
+
+### macOS live screen capture in the full pipeline (open issue)
+
+- `avfvideosrc capture-screen=true` produces frames standalone
+  (`gst-launch-1.0`, 30 buffers, EOS, no error) but the full `ncast-send`
+  WebRTC pipeline times out with the raw CLI binary (`--source screen`), with
+  `pipeline_state=NULL` and no decoded media at the receiver. Both
+  `com.apple.Terminal` and `org.ncast.Ncast` hold Screen Recording permission.
+  Root cause not yet isolated; test-pattern `--source test` casts fine in the
+  same pipeline. Next step is a ScreenCaptureKit screen-capture backend (not
+  `avfvideosrc`) if `avfvideosrc` in the WebRTC context is confirmed flaky.
