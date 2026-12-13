@@ -13,13 +13,17 @@
   <a href="https://github.com/illdynamics/ncast/releases/latest"><img src="https://img.shields.io/github/v/release/illdynamics/ncast?label=release" alt="Release"></a>
 </p>
 
-**Version: `v0.2.6` — two-way casting release.** The media and pairing evidence below
-still describes v0.2.4/v0.2.5; the v0.2.6 work is the macOS ↔ Nuxel two-way casting
-qualification and packaging fixes. Linux RPM/DEB casting is
-implemented and qualified end-to-end in automated tests. Windows/macOS packaging, Android media,
-physical capture and cross-device interoperability still require completion or
-owner hardware testing. See the honest status matrix below and
-[docs/OWNER-TEST-v0.2.4.md](docs/OWNER-TEST-v0.2.4.md).
+**Version: `v0.2.7` — ultimate two-way Penguin casting.** macOS ↔ Nuxel two-way
+casting is qualified at 720p30 over ZeroTier with authenticated DTLS-SRTP
+transport; the owner confirmed audible audio and visible video in both
+directions. Nuxel full-output capture uses wlroots screencopy (SHM) with a DMA-BUF export
+path (`NCAST_SCREEN_DMABUF=1`) for the capture boundary; end-to-end zero-copy
+encode/render remains blocked on stock Nuxel because the GStreamer OpenGL plugin
+and V4L2 hardware codecs are disabled by the OS graphics profile. Linux RPM/DEB
+casting is implemented and qualified in automated tests. Windows, Android and iOS
+packaging builds are produced by CI but were not physically cast-tested in this
+qualification. See the honest status matrix below and
+[docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md](docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md).
 
 Ncast is an independent, local-first casting system. It owns device identity,
 pairing, authenticated session negotiation and media transport, and it carries
@@ -77,42 +81,42 @@ qualification, are still incomplete.
 
 The reusable build workflow **Build Ncast — Linux, Windows, macOS, iOS and Android** (`release-build.yml`) builds and verifies all targets in one run: Linux RPM x86_64/arm64, Linux DEB x86_64/arm64, Nuxel RPM arm64, Windows EXE x86_64, macOS arm64/x86_64 DMG, Android APK and iOS IPA/XCFramework. The tag-only `release.yml` workflow reuses that build and publishes the verified assets.
 
-## Install (v0.2.6)
+## Install (v0.2.7)
 
 ```sh
 # Linux RPM x86_64 (Fedora and compatible)
-sudo dnf install ./ncast-0.2.6-linux-rpm-x86_64.rpm
+sudo dnf install ./ncast-0.2.7-linux-rpm-x86_64.rpm
 
 # Linux RPM arm64 (Fedora and compatible)
-sudo dnf install ./ncast-0.2.6-linux-rpm-arm64.rpm
+sudo dnf install ./ncast-0.2.7-linux-rpm-arm64.rpm
 
 # Nuxel RPM arm64
-sudo rpm -Uvh ./ncast-0.2.6-nuxel-arm64.rpm
+sudo rpm -Uvh ./ncast-0.2.7-nuxel-arm64.rpm
 
 # Linux DEB amd64 (Debian/Ubuntu)
-sudo apt install ./ncast-0.2.6-linux-deb-amd64.deb
+sudo apt install ./ncast-0.2.7-linux-deb-amd64.deb
 
 # Linux DEB arm64 (Debian/Ubuntu)
-sudo apt install ./ncast-0.2.6-linux-deb-arm64.deb
+sudo apt install ./ncast-0.2.7-linux-deb-arm64.deb
 ```
 
-Windows: run `ncast-0.2.6-windows-x86_64-setup.exe`.
+Windows: run `ncast-0.2.7-windows-x86_64-setup.exe`.
 macOS: open the matching `.dmg` and drag `Ncast.app` to Applications.
-Android: `adb install ncast-0.2.6-android.apk` — **preview only**, casting is not
+Android: `adb install ncast-0.2.7-android.apk` — **preview only**, casting is not
 yet implemented.
-iOS: `ncast-0.2.6-ios-arm64-unsigned.ipa` is an **unsigned preview**; sign it
+iOS: `ncast-0.2.7-ios-arm64-unsigned.ipa` is an **unsigned preview**; sign it
 with your own Apple Developer identity before installing. The reusable Rust core
-is also shipped as `ncast-0.2.6-ios-xcframework.zip`.
+is also shipped as `ncast-0.2.7-ios-xcframework.zip`.
 
-`ncast-0.2.6-linux-rpm-x86_64.rpm` depends on the real GStreamer runtime:
+`ncast-0.2.7-linux-rpm-x86_64.rpm` depends on the real GStreamer runtime:
 `gstreamer1`, `gstreamer1-plugins-base`, `gstreamer1-plugins-good`,
 `gstreamer1-plugins-bad-free`, `gstreamer1-plugin-openh264`,
 `libnice-gstreamer1` and `pipewire-gstreamer` on RPM distributions; the
 Debian/Ubuntu equivalents are declared in the package metadata.
 
 The Linux DEB packages require a distribution with GStreamer 1.26 or newer
-(Debian 13 trixie, Ubuntu 25.10 or newer). `ncast-0.2.6-linux-deb-amd64.deb` /
-`ncast-0.2.6-linux-deb-arm64.deb` depend on
+(Debian 13 trixie, Ubuntu 25.10 or newer). `ncast-0.2.7-linux-deb-amd64.deb` /
+`ncast-0.2.7-linux-deb-arm64.deb` depend on
 `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`,
 `gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`, `gstreamer1.0-nice` and
 `gstreamer1.0-pipewire`.

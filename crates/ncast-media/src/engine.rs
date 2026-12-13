@@ -12,6 +12,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
+/// Native producers are stopped and joined on every engine exit, including build errors.
+#[derive(Default)]
+struct CaptureWorkers {
+    stop: Arc<AtomicBool>,
+    joins: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for CaptureWorkers {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        for join in self.joins.drain(..) {
+            let _ = join.join();
+        }
+    }
+}
+
 /// A running media session. The engine owns a dedicated GLib main loop thread;
 /// callers are free to use any thread model for the UI or network.
 pub struct MediaSession {
@@ -148,7 +164,8 @@ fn engine_thread(
     authorized: Arc<AtomicBool>,
 ) {
     let _ = context.with_thread_default(|| {
-        let built = build_pipeline(&config, &stats, &out_tx, &authorized);
+        let mut capture_workers = CaptureWorkers::default();
+        let built = build_pipeline(&config, &stats, &out_tx, &authorized, &mut capture_workers);
         let (pipeline, webrtc) = match built {
             Ok(value) => value,
             Err(error) => {
@@ -173,6 +190,10 @@ fn engine_thread(
         let out_src = out_tx.clone();
         let loop_src = main_loop.clone();
         let role = config.role;
+        let authorized_src = authorized.clone();
+        let mut keyframe_requested = false;
+        let stats_pending = Arc::new(AtomicBool::new(false));
+        let mut last_stats = std::time::Instant::now();
         let mut offer_created = false;
         let mut start_pending = false;
         let mut start_requested_at: Option<std::time::Instant> = None;
@@ -187,6 +208,25 @@ fn engine_thread(
                     return glib::ControlFlow::Break;
                 }
 
+                // Authentication deliberately drops pre-verification RTP. Once ICE
+                // can deliver the verified stream, request a fresh random-access
+                // frame and headers instead of starting midway through a GOP.
+                if role == Role::Send
+                    && !keyframe_requested
+                    && authorized_src.load(Ordering::SeqCst)
+                    && webrtc_src.property::<webrtc::WebRTCPeerConnectionState>("connection-state")
+                        == webrtc::WebRTCPeerConnectionState::Connected
+                {
+                    if let Some(video) = pipeline_src.by_name("ncast-video") {
+                        if let Some(src) = video.static_pad("src") {
+                            keyframe_requested = src.send_event(
+                                gstreamer_video::UpstreamForceKeyUnitEvent::builder()
+                                    .all_headers(true)
+                                    .build(),
+                            );
+                        }
+                    }
+                }
                 while let Ok(msg) = in_rx.try_recv() {
                     match msg {
                         EngineMsg::Start => {
@@ -275,6 +315,24 @@ fn engine_thread(
                 }
 
                 update_states(&webrtc_src, &pipeline_src, &stats_src);
+                if last_stats.elapsed() >= Duration::from_secs(1)
+                    && !stats_pending.swap(true, Ordering::SeqCst)
+                {
+                    last_stats = std::time::Instant::now();
+                    let pending = stats_pending.clone();
+                    let stats = stats_src.clone();
+                    let promise = gst::Promise::with_change_func(move |reply| {
+                        if let Ok(Some(report)) = reply {
+                            if let Some(pair) = selected_candidate_pair(report) {
+                                if let Ok(mut slot) = stats.selected_candidate_pair.lock() {
+                                    *slot = Some(pair);
+                                }
+                            }
+                        }
+                        pending.store(false, Ordering::SeqCst);
+                    });
+                    webrtc_src.emit_by_name::<()>("get-stats", &[&None::<gst::Pad>, &promise]);
+                }
                 glib::ControlFlow::Continue
             },
         );
@@ -308,6 +366,7 @@ fn build_pipeline(
     stats: &Arc<LiveStats>,
     out_tx: &mpsc::Sender<SignalingMsg>,
     authorized: &Arc<AtomicBool>,
+    workers: &mut CaptureWorkers,
 ) -> Result<(gst::Pipeline, gst::Element)> {
     let pipeline = gst::Pipeline::new();
     let webrtc = gst::ElementFactory::make("webrtcbin")
@@ -349,12 +408,13 @@ fn build_pipeline(
 
     match config.role {
         Role::Send => {
-            let video_bin = build_video_bin(config)?;
+            let video_bin = build_video_bin(config, workers)?;
+            video_bin.set_property("name", "ncast-video");
             gate_payload(&bin_src_pad(&video_bin)?, authorized.clone());
             pipeline.add(&video_bin).map_err(gst_err)?;
             link_send_bin(&webrtc, &video_bin, "ncast-video")?;
             if config.audio_source != AudioSourceKind::None {
-                let audio_bin = build_audio_bin(config)?;
+                let audio_bin = build_audio_bin(config, workers)?;
                 gate_payload(&bin_src_pad(&audio_bin)?, authorized.clone());
                 pipeline.add(&audio_bin).map_err(gst_err)?;
                 link_send_bin(&webrtc, &audio_bin, "ncast-audio")?;
@@ -378,6 +438,36 @@ fn build_pipeline(
     }
 
     Ok((pipeline, webrtc))
+}
+
+/// Extract only the selected transport endpoints, never SDP or ICE credentials.
+fn selected_candidate_pair(report: &gst::StructureRef) -> Option<String> {
+    for (_, value) in report.iter() {
+        let Ok(transport) = value.get::<gst::Structure>() else {
+            continue;
+        };
+        let Ok(id) = transport.get::<String>("selected-candidate-pair-id") else {
+            continue;
+        };
+        let pair = report.get::<gst::Structure>(&id).ok()?;
+        let endpoint = |key: &str| -> Option<String> {
+            let id = pair.get::<String>(key).ok()?;
+            let candidate = report.get::<gst::Structure>(&id).ok()?;
+            let ip = candidate
+                .get::<String>("address")
+                .or_else(|_| candidate.get::<String>("ip"))
+                .ok()?;
+            let port = candidate.get::<u32>("port").ok()?;
+            let protocol = candidate.get::<String>("protocol").ok()?;
+            Some(format!("{ip}:{port}/{protocol}"))
+        };
+        return Some(format!(
+            "{} ↔ {}",
+            endpoint("local-candidate-id")?,
+            endpoint("remote-candidate-id")?
+        ));
+    }
+    None
 }
 
 fn gate_payload(pad: &gst::Pad, authorized: Arc<AtomicBool>) {
@@ -419,7 +509,12 @@ fn link_send_bin(webrtc: &gst::Element, bin: &gst::Bin, msid: &str) -> Result<()
     Ok(())
 }
 
-fn build_video_bin(config: &MediaConfig) -> Result<gst::Bin> {
+fn build_video_bin(config: &MediaConfig, _workers: &mut CaptureWorkers) -> Result<gst::Bin> {
+    #[cfg(target_os = "linux")]
+    if config.video_source == VideoSourceKind::Screen {
+        return build_linux_screen_video_bin(config, _workers);
+    }
+
     let source = video_source_description(config)?;
     let width = config.width.max(320) & !1;
     let height = config.height.max(240) & !1;
@@ -444,7 +539,178 @@ fn build_video_bin(config: &MediaConfig) -> Result<gst::Bin> {
     gst::parse::bin_from_description(&description, true).map_err(gst_err)
 }
 
-fn build_audio_bin(config: &MediaConfig) -> Result<gst::Bin> {
+#[cfg(target_os = "linux")]
+fn build_linux_screen_video_bin(
+    config: &MediaConfig,
+    workers: &mut CaptureWorkers,
+) -> Result<gst::Bin> {
+    use std::time::{Duration, Instant};
+
+    let output_name = std::env::var("NCAST_SCREEN_OUTPUT")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    // Prefer the DMA-BUF export path (zwlr_export_dmabuf_manager_v1) when
+    // requested; it obtains the compositor's GPU scanout buffer directly as
+    // LINEAR DMA-BUF FDs instead of copying through wl_shm. Fall back to the
+    // wl_shm screencopy path if the compositor does not advertise export-dmabuf
+    // or env disables it.
+    let prefer_dmabuf = std::env::var("NCAST_SCREEN_DMABUF")
+        .map(|v| !matches!(v.trim(), "" | "0" | "false" | "no"))
+        .unwrap_or(false);
+    let (rx, handle) = if prefer_dmabuf {
+        ncast_screen::spawn_dmabuf_capture(output_name.clone())
+            .or_else(|_err| ncast_screen::spawn_capture(output_name.clone()))
+    } else {
+        ncast_screen::spawn_capture(output_name)
+    }
+    .map_err(|e| MediaError::Unsupported(format!("Wayland screencopy unavailable: {e}")))?;
+
+    let fps = config.fps.max(1);
+    // Learn native dimensions and pixel format from the first frame.
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let first = loop {
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(Ok(frame)) => break frame,
+            Ok(Err(e)) => {
+                return Err(MediaError::Unsupported(format!("screencopy: {e}")));
+            }
+            Err(_) if Instant::now() >= deadline => {
+                return Err(MediaError::Unsupported(
+                    "screencopy: no frame within 8s (is the compositor reachable?)".into(),
+                ));
+            }
+            Err(_) => continue,
+        }
+    };
+    let format_str = first.format.gst_format();
+    let width = first.width;
+    let height = first.height;
+
+    // Honor the UI's requested encoded dimensions. videoscale preserves the
+    // entire output with borders when its orientation/aspect differs.
+    let enc_width = config.width.max(320) & !1;
+    let enc_height = config.height.max(240) & !1;
+
+    let bitrate = config.bitrate_kbps.max(100) * 1000;
+    let encoder_desc = match config.codec {
+        VideoCodec::Vp8 => {
+            format!("vp8enc deadline=1 target-bitrate={bitrate} cpu-used=8 keyframe-max-dist=120")
+        }
+        VideoCodec::H264 => h264_encoder_description(config.bitrate_kbps.max(100))?,
+    };
+    let payloader_desc = match config.codec {
+        VideoCodec::Vp8 => "rtpvp8pay pt=96".to_string(),
+        VideoCodec::H264 => {
+            "rtph264pay pt=96 config-interval=-1 aggregate-mode=zero-latency".to_string()
+        }
+    };
+
+    let target_caps =
+        format!("video/x-raw,format=I420,width={enc_width},height={enc_height},framerate={fps}/1,pixel-aspect-ratio=1/1");
+    let description = format!(
+        "appsrc name=screencopy-src is-live=true format=time ! \
+         videoconvert ! videoscale add-borders=true ! \
+         {target_caps} ! \
+         queue max-size-buffers=8 max-size-bytes=0 max-size-time=0 leaky=downstream ! \
+         {encoder_desc} ! {payloader_desc}"
+    );
+
+    let bin = gst::parse::bin_from_description(&description, true).map_err(gst_err)?;
+
+    // Look up the appsrc and configure its framing; the caps were already set
+    // via the description string above.
+    let appsrc_element = bin
+        .by_name("screencopy-src")
+        .ok_or_else(|| MediaError::Gst("appsrc missing from parsed bin".into()))?;
+    let appsrc = appsrc_element
+        .downcast::<gst_app::AppSrc>()
+        .map_err(|_| MediaError::Gst("screencopy-src is not an appsrc".into()))?;
+    appsrc.set_caps(Some(
+        &gst::Caps::builder("video/x-raw")
+            .field("format", format_str)
+            .field("width", width as i32)
+            .field("height", height as i32)
+            .field("framerate", gst::Fraction::new(fps as i32, 1))
+            .build(),
+    ));
+
+    // Own `rx` and `handle` in the push thread. When the pipeline stops and
+    // appsrc rejects a push, the loop exits, `handle` drops, and the capture
+    // thread stops and joins. No orphaned capture thread remains.
+    appsrc.set_max_buffers(2);
+    appsrc.set_leaky_type(gst_app::AppLeakyType::Downstream);
+    let stop = workers.stop.clone();
+    let appsrc_thread = appsrc.clone();
+    let join = std::thread::Builder::new()
+        .name("ncast-screen-push".into())
+        .spawn(move || {
+            let _capture_owner = handle;
+            let mut frame_count: u64 = 0;
+            let duration = gst::ClockTime::from_nseconds(1_000_000_000 / fps as u64);
+            // Pace pushes to the requested frame rate and drop stale frames.
+            // The capture backend (a 60 Hz compositor) can deliver much faster
+            // than the requested encode fps; without throttling the appsrc
+            // queue grows unbounded and exhausts memory.
+            let frame_interval = Duration::from_nanos(1_000_000_000 / fps as u64);
+            push_screencopy_frame(&appsrc_thread, first, frame_count, duration);
+            frame_count += 1;
+            let mut next_push = Instant::now() + frame_interval;
+            while !stop.load(Ordering::SeqCst) {
+                // Keep only the most recent frame; drop the rest.
+                let mut latest = None;
+                while let Ok(Ok(f)) = rx.recv_timeout(Duration::ZERO) {
+                    latest = Some(f);
+                }
+                let now = Instant::now();
+                if now < next_push {
+                    std::thread::sleep(next_push - now);
+                }
+                next_push = Instant::now() + frame_interval;
+                if let Some(f) = latest {
+                    if !push_screencopy_frame(&appsrc_thread, f, frame_count, duration) {
+                        break;
+                    }
+                    frame_count += 1;
+                } else {
+                    // No frame ready yet; wait for one, bounded.
+                    match rx.recv_timeout(Duration::from_millis(50)) {
+                        Ok(Ok(f)) => {
+                            if !push_screencopy_frame(&appsrc_thread, f, frame_count, duration) {
+                                break;
+                            }
+                            frame_count += 1;
+                        }
+                        Ok(Err(_)) => break,
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    }
+                }
+            }
+            if !stop.load(Ordering::SeqCst) {
+                gst::element_error!(
+                    appsrc_thread,
+                    gst::ResourceError::Read,
+                    ("Wayland capture ended; output may be locked or unavailable")
+                );
+            }
+        })
+        .map_err(|e| MediaError::Gst(format!("screen push thread: {e}")))?;
+    workers.joins.push(join);
+
+    Ok(bin)
+}
+
+fn build_audio_bin(config: &MediaConfig, _workers: &mut CaptureWorkers) -> Result<gst::Bin> {
+    #[cfg(target_os = "macos")]
+    if config.audio_source == AudioSourceKind::System {
+        match build_macos_system_audio_bin(config, _workers) {
+            Ok(bin) => return Ok(bin),
+            Err(e) => {
+                eprintln!("[media] macOS system audio unavailable: {e}");
+                return Err(e);
+            }
+        }
+    }
     let source = audio_source_description(config.audio_source)?;
     let description = format!(
         "{source} ! audioconvert ! audioresample ! \
@@ -453,6 +719,126 @@ fn build_audio_bin(config: &MediaConfig) -> Result<gst::Bin> {
          opusenc bitrate=64000 ! rtpopuspay pt=97"
     );
     gst::parse::bin_from_description(&description, true).map_err(gst_err)
+}
+
+#[cfg(target_os = "macos")]
+fn build_macos_system_audio_bin(
+    _config: &MediaConfig,
+    workers: &mut CaptureWorkers,
+) -> Result<gst::Bin> {
+    const SAMPLE_RATE: u32 = 48_000;
+    const CHANNELS: u32 = 2;
+
+    // The native helper delivers interleaved S16LE PCM. Push it into an appsrc.
+    let description = format!(
+        "appsrc name=macos-system-audio-src is-live=true format=time ! \
+         audio/x-raw,format=S16LE,rate={SAMPLE_RATE},channels={CHANNELS},layout=interleaved ! \
+         audioconvert ! audioresample ! \
+         audio/x-raw,rate=48000,channels=2,format=S16LE ! \
+         queue max-size-buffers=8 max-size-bytes=0 max-size-time=0 leaky=downstream ! \
+         opusenc bitrate=64000 ! rtpopuspay pt=97"
+    );
+    let bin = gst::parse::bin_from_description(&description, true).map_err(gst_err)?;
+    let appsrc_element = bin
+        .by_name("macos-system-audio-src")
+        .ok_or_else(|| MediaError::Gst("macos-system-audio-src missing from parsed bin".into()))?;
+    let appsrc = appsrc_element
+        .downcast::<gst_app::AppSrc>()
+        .map_err(|_| MediaError::Gst("macos-system-audio-src is not an appsrc".into()))?;
+    appsrc.set_caps(Some(
+        &gst::Caps::builder("audio/x-raw")
+            .field("format", "S16LE")
+            .field("rate", SAMPLE_RATE as i32)
+            .field("channels", CHANNELS as i32)
+            .field("layout", "interleaved")
+            .build(),
+    ));
+
+    let (tx, rx) = std::sync::mpsc::sync_channel::<(Vec<u8>, f64)>(8);
+
+    // Start ScreenCaptureKit system-audio capture. The callback forwards PCM
+    // to the channel; an overfull channel means the encoder is stalling, so we
+    // drop audio rather than grow an unbounded queue.
+    let capture =
+        ncast_macos_audio::SystemAudioCapture::start(SAMPLE_RATE, CHANNELS, move |pcm, pts| {
+            if tx.try_send((pcm.to_vec(), pts)).is_err() {
+                // channel full/closed: drop sample
+            }
+        })
+        .map_err(|e| MediaError::Unsupported(e.to_string()))?;
+
+    appsrc.set_max_buffers(2);
+    appsrc.set_leaky_type(gst_app::AppLeakyType::Downstream);
+    let stop = workers.stop.clone();
+    let appsrc_thread = appsrc.clone();
+    let join = std::thread::Builder::new()
+        .name("ncast-macos-audio-push".into())
+        .spawn(move || {
+            let _capture = capture; // keep alive until pipeline ends
+            let mut origin = None;
+            while !stop.load(Ordering::SeqCst) {
+                let (pcm, native_pts) = match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(sample) => sample,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                };
+                if !native_pts.is_finite() {
+                    continue;
+                }
+                let Some(running) = appsrc_thread.current_running_time() else {
+                    continue;
+                };
+                let (first_native, first_running) = *origin.get_or_insert((native_pts, running));
+                let elapsed = (native_pts - first_native).max(0.0);
+                let pts = first_running + gst::ClockTime::from_nseconds((elapsed * 1e9) as u64);
+                let duration = gst::ClockTime::from_nseconds(
+                    (pcm.len() as u64 / (CHANNELS as u64 * 2)) * 1_000_000_000 / SAMPLE_RATE as u64,
+                );
+                let mut buff = gst::Buffer::from_slice(pcm);
+                {
+                    let b = buff.make_mut();
+                    b.set_pts(pts);
+                    b.set_duration(duration);
+                }
+                if appsrc_thread.push_buffer(buff).is_err() {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| MediaError::Gst(format!("macos audio push thread: {e}")))?;
+    workers.joins.push(join);
+
+    Ok(bin)
+}
+
+#[cfg(target_os = "linux")]
+fn push_screencopy_frame(
+    appsrc: &gst_app::AppSrc,
+    frame: ncast_screen::Frame,
+    _index: u64,
+    duration: gst::ClockTime,
+) -> bool {
+    let Some(pts) = appsrc.current_running_time() else {
+        return true;
+    };
+    appsrc.set_caps(Some(
+        &gst::Caps::builder("video/x-raw")
+            .field("format", frame.format.gst_format())
+            .field("width", frame.width as i32)
+            .field("height", frame.height as i32)
+            .field(
+                "framerate",
+                gst::Fraction::new((1_000_000_000 / duration.nseconds()) as i32, 1),
+            )
+            .build(),
+    ));
+    let mut buff = gst::Buffer::from_slice(frame.data);
+    {
+        let b = buff.make_mut();
+        b.set_pts(Some(pts));
+        b.set_duration(Some(duration));
+    }
+    appsrc.push_buffer(buff).is_ok()
 }
 
 /// Pick an available H.264 encoder. Homebrew/macOS and the Windows MSI do not
@@ -1047,6 +1433,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn candidate_report_requires_a_selected_transport_pair() {
+        crate::init().unwrap();
+        let local = gst::Structure::builder("candidate")
+            .field("address", "192.0.2.1")
+            .field("port", 5000u32)
+            .field("protocol", "udp")
+            .build();
+        let remote = gst::Structure::builder("candidate")
+            .field("ip", "192.0.2.2")
+            .field("port", 6000u32)
+            .field("protocol", "udp")
+            .build();
+        let pair = gst::Structure::builder("pair")
+            .field("local-candidate-id", "local")
+            .field("remote-candidate-id", "remote")
+            .build();
+        let mut report = gst::Structure::builder("report")
+            .field("local", local)
+            .field("remote", remote)
+            .field("pair", pair)
+            .build();
+        assert_eq!(selected_candidate_pair(&report), None);
+        report.set(
+            "transport",
+            gst::Structure::builder("transport")
+                .field("selected-candidate-pair-id", "pair")
+                .build(),
+        );
+        assert_eq!(
+            selected_candidate_pair(&report).as_deref(),
+            Some("192.0.2.1:5000/udp ↔ 192.0.2.2:6000/udp")
+        );
+    }
+
+    #[test]
     fn payload_is_blocked_until_authorized() {
         crate::init().unwrap();
         let pipeline = gst::parse::launch("videotestsrc is-live=true ! identity name=gate ! fakesink name=sink signal-handoffs=true")
@@ -1083,8 +1504,8 @@ mod tests {
         for codec in [VideoCodec::Vp8, VideoCodec::H264] {
             let mut config = MediaConfig::sender(codec, VideoSourceKind::TestPattern);
             config.audio_source = AudioSourceKind::Test;
-            let video = build_video_bin(&config).unwrap();
-            let audio = build_audio_bin(&config).unwrap();
+            let video = build_video_bin(&config, &mut CaptureWorkers::default()).unwrap();
+            let audio = build_audio_bin(&config, &mut CaptureWorkers::default()).unwrap();
             assert!(!video.src_pads().is_empty());
             assert!(!audio.src_pads().is_empty());
         }

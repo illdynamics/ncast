@@ -472,7 +472,11 @@ impl NcastApp {
                 }
             }
         }
-        self.receive.pending = self.receive.handle.as_ref().and_then(ConsentHandle::pending);
+        self.receive.pending = self
+            .receive
+            .handle
+            .as_ref()
+            .and_then(ConsentHandle::pending);
         if let Some(rx) = &self.receive.worker {
             match rx.try_recv() {
                 Ok(Ok(Some(session))) => {
@@ -502,6 +506,25 @@ impl NcastApp {
                             "Receiver stopped unexpectedly. Start listening again.".into();
                     }
                 }
+            }
+        }
+        if let Some(stats) = self.cast.session.as_ref().map(|session| session.stats()) {
+            if stats.state == "stopped" || stats.media.failed {
+                self.stop_cast();
+                self.cast.status = stats.error.unwrap_or_else(|| "Session ended.".into());
+            } else if stats.authenticated && stats.transcript_verified {
+                self.cast.status = format!(
+                    "Authenticated. Connection: {} · pipeline: {}",
+                    stats.media.connection_state, stats.media.pipeline_state
+                );
+            }
+        }
+        if let Some(stats) = self.receive.session.as_ref().map(|session| session.stats()) {
+            if stats.state == "stopped" || stats.media.failed {
+                self.stop_receive();
+                self.receive.status = stats
+                    .error
+                    .unwrap_or_else(|| "Session ended. Start listening to reconnect.".into());
             }
         }
         if let Some(frame) = self
@@ -943,6 +966,14 @@ fn cast_stats(ui: &mut egui::Ui, stats: &SessionStats) {
         stats.media.ice_connection_state,
         stats.media.pipeline_state
     ));
+    ui.label(format!(
+        "Selected ICE pair: {}",
+        stats
+            .media
+            .selected_candidate_pair
+            .as_deref()
+            .unwrap_or("not reported")
+    ));
     if let Some(error) = &stats.error {
         ui.colored_label(egui::Color32::LIGHT_RED, error);
     }
@@ -971,6 +1002,14 @@ fn receive_stats(ui: &mut egui::Ui, stats: &SessionStats) {
         "Connection {} · ICE {} · pipeline {}",
         stats.media.connection_state, stats.media.ice_connection_state, stats.media.pipeline_state
     ));
+    ui.label(format!(
+        "Selected ICE pair: {}",
+        stats
+            .media
+            .selected_candidate_pair
+            .as_deref()
+            .unwrap_or("not reported")
+    ));
     if let Some(error) = &stats.error {
         ui.colored_label(egui::Color32::LIGHT_RED, error);
     }
@@ -992,6 +1031,7 @@ fn main() -> eframe::Result<()> {
             // configure. A desktop minimum then exceeds the phone output.
             .with_min_inner_size(if mobile { [1.0, 1.0] } else { [320.0, 400.0] })
             .with_title("Ncast")
+            .with_app_id("org.ncast.Ncast")
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../ncast-logo.png"))
                     .expect("bundled Ncast logo must be valid PNG"),

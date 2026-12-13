@@ -2,6 +2,30 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## v0.2.7 (2026-12-13) — ultimate two-way Penguin casting
+
+- Native Wayland full-output capture on Nuxel/Phoc via `zwlr_screencopy_manager_v1`
+  (new `ncast-screen` crate), plus a DMA-BUF export capture path
+  (`zwlr_export_dmabuf_manager_v1`) that obtains the compositor GPU scanout
+  buffer directly as LINEAR DMA-BUF FDs instead of copying through `wl_shm`
+  (opt-in via `NCAST_SCREEN_DMABUF=1`).
+- Native macOS system playback audio capture via ScreenCaptureKit (new
+  `ncast-macos-audio` crate), bridging timestamped S16LE PCM into the existing
+  Opus/WebRTC pipeline without a virtual audio driver.
+- Nuxel system playback audio capture via the PulseAudio sink monitor.
+- Sender status now tracks the real connection/pipeline state instead of
+  reporting a stale "Media starting…" after ICE completes.
+- Receiver exposes the selected ICE candidate pair in media statistics.
+- Harden receiver lifecycle so malformed/disconnected signaling cannot kill the
+  listener.
+- Document the two-way casting qualification and DMA-BUF/GPU findings under
+  `docs/TWO-WAY-CASTING-QUALIFICATION-v0.2.7.md`.
+- Bump the authoritative version and every platform metadata representation to
+  `v0.2.7`, including the Rust workspace/lockfile, RPM specs, AppStream,
+  macOS bundle, Windows installer, Android `versionName`/`versionCode` (8) and
+  iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` (8).
+
+
 ## v0.2.6 (2026-12-12) — two-way casting (macOS ↔ Nuxel)
 
 - Achieve bidirectional live screen casting between macOS and Nuxel, with the

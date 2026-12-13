@@ -44,3 +44,5 @@ peers.json
 /nuxel-ncast-run.log
 /qualification/two-way-casting/private/
 /ncast-v0.2.7-ultimate-two-way-penguin.md
+
+/nuxel-ncast-*-run.log

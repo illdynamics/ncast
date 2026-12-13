@@ -1,7 +1,7 @@
 %global appname ncast
 %define debug_package %{nil}
 Name:           ncast
-Version:        0.2.6
+Version:        0.2.7
 Release:        1%{?dist}
 Summary:        Independent, local-first casting for ordinary IP networks
 License:        Proprietary
@@ -91,6 +91,7 @@ install -m 0644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 %{_datadir}/icons/hicolor/256x256/apps/ncast.png
 
 %changelog
+* 2026-12-13 2026 Ncast contributors - 0.2.7-1
 * Sat Dec 12 2026 Ncast contributors - 0.2.6-1
 - Two-way casting fixes, Nuxel launcher/desktop integration and qualification evidence.
 

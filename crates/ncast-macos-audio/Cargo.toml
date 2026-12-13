@@ -1,0 +1,17 @@
+[package]
+name = "ncast-macos-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native macOS system playback audio capture via ScreenCaptureKit for Ncast."
+build = "build.rs"
+
+[dependencies]
+thiserror.workspace = true
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# (no runtime Rust deps; the Objective-C helper owns the native capture)

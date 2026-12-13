@@ -6,6 +6,8 @@ members = [
     "crates/ncast-discovery",
     "crates/ncast-transport",
     "crates/ncast-media",
+    "crates/ncast-macos-audio",
+    "crates/ncast-screen",
     "crates/ncast-session",
     "crates/ncast-daemon",
     "crates/ncast-cli",
@@ -17,7 +19,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.6"
+version = "0.2.7"
 edition = "2021"
 rust-version = "1.70"
 license = "UNLICENSED"
@@ -25,14 +27,16 @@ authors = ["Ncast contributors"]
 repository = "https://github.com/illdynamics/ncast"
 
 [workspace.dependencies]
-ncast-core = { path = "crates/ncast-core", version = "0.2.6" }
-ncast-security = { path = "crates/ncast-security", version = "0.2.6" }
-ncast-discovery = { path = "crates/ncast-discovery", version = "0.2.6" }
-ncast-transport = { path = "crates/ncast-transport", version = "0.2.6" }
-ncast-media = { path = "crates/ncast-media", version = "0.2.6" }
-ncast-session = { path = "crates/ncast-session", version = "0.2.6" }
-ncast-app = { path = "crates/ncast-app", version = "0.2.6" }
-ncast-android = { path = "crates/ncast-android", version = "0.2.6" }
+ncast-core = { path = "crates/ncast-core", version = "0.2.7" }
+ncast-security = { path = "crates/ncast-security", version = "0.2.7" }
+ncast-discovery = { path = "crates/ncast-discovery", version = "0.2.7" }
+ncast-transport = { path = "crates/ncast-transport", version = "0.2.7" }
+ncast-media = { path = "crates/ncast-media", version = "0.2.7" }
+ncast-screen = { path = "crates/ncast-screen", version = "0.2.7" }
+ncast-macos-audio = { path = "crates/ncast-macos-audio", version = "0.2.7" }
+ncast-session = { path = "crates/ncast-session", version = "0.2.7" }
+ncast-app = { path = "crates/ncast-app", version = "0.2.7" }
+ncast-android = { path = "crates/ncast-android", version = "0.2.7" }
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 rand = "0.8"
 sha2 = "0.10"

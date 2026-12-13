@@ -1851,6 +1851,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gstreamer-allocators"
+version = "0.25.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "58945dc4d271f16e99fdea35cdbb1161c6cbfa0db9b8511d4e4ccf34bd4e8ef9"
+dependencies = [
+ "glib 0.22.11",
+ "gstreamer",
+ "gstreamer-allocators-sys",
+ "libc",
+]
+
+[[package]]
+name = "gstreamer-allocators-sys"
+version = "0.25.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c56f6a624f91b9cffbfcab33ce87743836ab36a1d14c1bb743c4fc3849bbe7c"
+dependencies = [
+ "glib-sys 0.22.11",
+ "gobject-sys 0.22.9",
+ "gstreamer-sys",
+ "libc",
+ "system-deps 9.0.1",
+]
+
+[[package]]
 name = "gstreamer-app"
 version = "0.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2500,6 +2525,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "memfd"
+version = "0.6.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57804b2c9b69967f1536a56f86297e367a33b19e98852ed624b84551cdbc0d90"
+dependencies = [
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "memmap2"
 version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2603,7 +2637,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-android"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "hex",
  "jni 0.21.1",
@@ -2614,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-app"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "eframe",
  "egui",
@@ -2630,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-cli"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "clap",
  "ncast-core",
@@ -2641,14 +2675,14 @@ dependencies = [
 
 [[package]]
 name = "ncast-core"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "ncast-daemon"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "hex",
  "libc",
@@ -2661,7 +2695,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-discovery"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "getifaddrs",
  "mdns-sd",
@@ -2672,7 +2706,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-ios"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "hex",
  "ncast-core",
@@ -2681,8 +2715,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ncast-macos-audio"
+version = "0.2.7"
+dependencies = [
+ "cc",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "ncast-media"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "glib 0.20.12",
  "gstreamer",
@@ -2693,6 +2735,8 @@ dependencies = [
  "gstreamer-video",
  "gstreamer-webrtc",
  "ncast-core",
+ "ncast-macos-audio",
+ "ncast-screen",
  "ncast-transport",
  "serde",
  "serde_json",
@@ -2701,7 +2745,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-recv"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "clap",
  "hex",
@@ -2715,8 +2759,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ncast-screen"
+version = "0.2.7"
+dependencies = [
+ "gstreamer",
+ "gstreamer-allocators",
+ "gstreamer-app",
+ "gstreamer-video",
+ "libc",
+ "memfd",
+ "memmap2",
+ "thiserror 1.0.69",
+ "wayland-client",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "ncast-security"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -2733,7 +2793,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-send"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "clap",
  "hex",
@@ -2748,7 +2808,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-session"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "hex",
  "ncast-core",
@@ -2763,7 +2823,7 @@ dependencies = [
 
 [[package]]
 name = "ncast-transport"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "ncast-core",
  "thiserror 1.0.69",
