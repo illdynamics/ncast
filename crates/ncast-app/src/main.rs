@@ -259,7 +259,11 @@ impl NcastApp {
                 token.fingerprint
             } else {
                 match decode_fingerprint(self.cast.expect.trim()) {
-                    Ok(fp) => fp,
+                    Ok(fp) if fp == token.fingerprint => fp,
+                    Ok(_) => {
+                        self.cast.status = "Fingerprint does not match pairing token.".into();
+                        return;
+                    }
                     Err(error) => {
                         self.cast.status = format!("Invalid fingerprint: {error}");
                         return;
@@ -805,12 +809,17 @@ impl NcastApp {
 
         ui.separator();
         ui.label("Pairing token from receiver:");
-        ui.add(
+        if ui.add_enabled(
+            !self.cast.busy && self.cast.session.is_none(),
             egui::TextEdit::singleline(&mut self.cast.token)
                 .password(true)
                 .hint_text("ncast://pair?...")
                 .desired_width(f32::INFINITY),
-        );
+        ).changed() && !self.cast.token.trim().is_empty() {
+            // A new token must not accidentally reuse the old remembered peer.
+            self.cast.address.clear();
+            self.cast.expect.clear();
+        }
         ui.label("Manual endpoint (optional if the token contains one):");
         ui.add(
             egui::TextEdit::singleline(&mut self.cast.address)

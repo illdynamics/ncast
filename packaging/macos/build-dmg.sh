@@ -101,7 +101,7 @@ COPIED=0
 # build host (Python and both GTK versions otherwise enter the scanner process).
 MEDIA_PLUGINS=(app applemedia audioconvert audioresample audiotestsrc autodetect
   coreelements dtls nice openh264 opus osxaudio osxvideo playback rtp rtpmanager
-  srtp typefindfunctions videoconvertscale videoparsersbad videotestsrc vpx
+  srtp typefindfunctions videoconvertscale videoparsersbad videorate videotestsrc vpx
   webrtc x264 libav)
 for d in "${PLUGIN_DIRS[@]}"; do
   if [ -d "$d" ]; then
