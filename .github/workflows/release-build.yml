@@ -417,13 +417,53 @@ jobs:
           New-Item -ItemType Directory -Force -Path packaging/windows/runtime/lib/gstreamer-1.0 | Out-Null
           Copy-Item "$root\bin\*.dll" packaging/windows/runtime/
           $scanner = Get-ChildItem $root -Recurse -Filter gst-plugin-scanner.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($scanner) { Copy-Item $scanner.FullName packaging/windows/runtime/ } else { Write-Warning "gst-plugin-scanner.exe not found" }
+          if (-not $scanner) { throw "Required gst-plugin-scanner.exe not found" }
+          Copy-Item $scanner.FullName packaging/windows/runtime/
           Copy-Item "$root\bin\gst-inspect-1.0.exe" packaging/windows/runtime/
           Copy-Item "$root\bin\gst-launch-1.0.exe" packaging/windows/runtime/
           Copy-Item "$root\lib\gstreamer-1.0\*.dll" packaging/windows/runtime/lib/gstreamer-1.0/
           Copy-Item "$root\share\gstreamer-1.0\plugins" packaging/windows/runtime/lib/gstreamer-1.0/ -Recurse -ErrorAction SilentlyContinue
-          Copy-Item "$root\lib\gstreamer-1.0\*.dll" dist/ -ErrorAction SilentlyContinue
           Get-ChildItem packaging/windows/runtime/lib/gstreamer-1.0 | Select-Object -First 10
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify isolated Windows runtime and authenticated interop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = (Resolve-Path packaging/windows/runtime).Path
+          Copy-Item packaging/windows/ncast-*.exe $stage
+          $sdkBin = Join-Path $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 bin
+          $env:PATH = "$stage;" + (($env:PATH -split ';' | Where-Object { $_.TrimEnd('\') -ne $sdkBin.TrimEnd('\') }) -join ';')
+          $env:GST_PLUGIN_PATH_1_0 = Join-Path $stage 'lib/gstreamer-1.0'
+          $env:GST_PLUGIN_PATH = $env:GST_PLUGIN_PATH_1_0
+          $env:GST_PLUGIN_SYSTEM_PATH_1_0 = ''
+          $env:GST_PLUGIN_SCANNER = Join-Path $stage 'gst-plugin-scanner.exe'
+          $env:GST_REGISTRY = Join-Path $env:RUNNER_TEMP 'ncast-windows-qualification-registry.bin'
+          Remove-Item $env:GST_REGISTRY -ErrorAction SilentlyContinue
+          $inspect = Join-Path $stage 'gst-inspect-1.0.exe'
+          foreach ($plugin in @('webrtcbin','nicesrc','dtlssrtpenc','srtpenc','vp8enc','vp8dec','opusenc','opusdec','videorate','videoconvert','videoscale','appsink','appsrc')) {
+            & $inspect $plugin | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Missing bundled element: $plugin" }
+          }
+          function Require-AnyElement($names) {
+            foreach ($name in $names) {
+              & $inspect $name 2>$null | Out-Null
+              if ($LASTEXITCODE -eq 0) { return }
+            }
+            throw "No bundled backend: $($names -join ', ')"
+          }
+          Require-AnyElement @('d3d11screencapturesrc','gdiscreencapsrc')
+          Require-AnyElement @('wasapi2src','wasapisrc')
+          Require-AnyElement @('wasapi2sink','wasapisink')
+          Require-AnyElement @('openh264enc','x264enc','avenc_h264')
+          foreach ($codec in @('vp8','h264')) {
+            & (Join-Path $stage 'ncast-recv.exe') --selftest --codec $codec --timeout 40
+            if ($LASTEXITCODE -ne 0) { throw "Bundled Windows self-test failed: $codec" }
+          }
+          $env:NCAST_BIN_DIR = $stage
+          python tools/native_interop.py
+          if ($LASTEXITCODE -ne 0) { throw 'Windows authenticated interop failed' }
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis -y --no-progress
@@ -433,6 +473,29 @@ jobs:
         run: |
           call "C:\Program Files (x86)\NSIS\makensis.exe" ncast.nsi
           move /Y ncast-*-windows-x86_64-setup.exe ..\..\dist\
+      - name: Verify installed Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem dist/ncast-*-windows-x86_64-setup.exe | Select-Object -First 1
+          if (-not $installer) { throw 'Installer missing' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'ncast-install-test'
+          $process = Start-Process $installer.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exit: $($process.ExitCode)" }
+          try {
+            foreach ($file in @('ncast-app.exe','ncast-send.exe','ncast-recv.exe','gst-plugin-scanner.exe','ncast.ico','lib/gstreamer-1.0')) {
+              if (-not (Test-Path (Join-Path $installDir $file))) { throw "Installed file missing: $file" }
+            }
+            $env:GST_REGISTRY = Join-Path $env:RUNNER_TEMP 'ncast-windows-installed-registry.bin'
+            $env:GST_PLUGIN_SYSTEM_PATH_1_0 = ''
+            & (Join-Path $installDir 'ncast-recv.exe') --selftest --codec vp8 --timeout 40
+            if ($LASTEXITCODE -ne 0) { throw 'Installed Windows runtime self-test failed' }
+          } finally {
+            $uninstaller = Join-Path $installDir 'uninstall.exe'
+            if (Test-Path $uninstaller) {
+              Start-Process $uninstaller -ArgumentList '/S' -Wait
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: ncast-windows-x86_64-exe

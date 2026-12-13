@@ -56,3 +56,13 @@ installed executable.
 
 Physical install/launch/capture is an owner test. The build environment cannot
 run Windows.
+
+## v0.2.8 Windows parity qualification (candidate)
+
+Windows now uses the shared receiver discovery UI and cross-platform interface enumeration. Select the local LAN or ZeroTier address explicitly. DNS-SD advertisements are hints only: first pairing and authenticated key possession plus per-session receiver consent remain mandatory. Manual IP/port and remembered trusted receiver remain available.
+
+The candidate uses D3D11 desktop capture with an explicit GPU download for the existing CPU encoding path; GDI is an availability fallback. WASAPI2/WASAPI loopback captures system playback, distinct from microphone. Check exact plugins and properties in the packaged runtime; no claim of protected-content, lockscreen or unattended capture.
+
+The release workflow stages the actual bundled DLLs, fails on missing plugin scanner, checks required elements, runs VP8/H.264 self-tests and independent authenticated interop (including negative cases), then installs the EXE silently and smoke-tests the installed runtime. These are CI gates, not proof of an interactive Windows desktop session. On a real Windows 10/11 machine or suitable interactive VM, test installed app/shortcuts/icons, normal-user launch, LAN/ZeroTier discovery, first pairing, remembered reconnect after reboot, consent denial/revocation, D3D11 full-screen + actual playback audio in both directions with another native Ncast peer, microphone/no-audio, resolution/FPS changes, lock/unlock, stop/restart, upgrade/uninstall, firewall scope and teardown. Do not disable Defender or Windows Firewall globally. If no interactive host exists, mark physical qualification NOT RUN and do not claim hardware parity.
+
+Windows daemon/CLI local control IPC remains Unix-specific (not bundled on Windows); if required for full parity implement authenticated current-user named-pipe transport and package/test both tools. Never run the GUI or receiver permanently elevated. No automatic broad firewall rules.

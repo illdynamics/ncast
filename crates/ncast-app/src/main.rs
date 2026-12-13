@@ -46,7 +46,7 @@ fn app_home() -> PathBuf {
 }
 
 fn discover_interfaces() -> Vec<String> {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         ncast_discovery::enumerate_interfaces()
             .map(|ifaces| {
@@ -61,13 +61,13 @@ fn discover_interfaces() -> Vec<String> {
             })
             .unwrap_or_default()
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     {
         Vec::new()
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn first_non_loopback_ip() -> Option<String> {
     ncast_discovery::candidate_ips(ncast_discovery::CandidatePolicy {
         allow_loopback: false,
@@ -82,7 +82,7 @@ fn first_non_loopback_ip() -> Option<String> {
     })
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn first_non_loopback_ip() -> Option<String> {
     None
 }
@@ -184,11 +184,11 @@ struct NcastApp {
     receive: ReceiveUi,
     interface_lines: Vec<String>,
     local_ip: String,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     discovery: Option<mpsc::Receiver<Result<Vec<ncast_discovery::DiscoveredReceiver>, String>>>,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     discovered: Vec<ncast_discovery::DiscoveredReceiver>,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     advertiser: Option<ncast_discovery::Advertiser>,
 }
 
@@ -229,11 +229,11 @@ impl NcastApp {
             receive: ReceiveUi::default(),
             interface_lines: discover_interfaces(),
             local_ip: String::new(),
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             discovery: None,
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             discovered: Vec::new(),
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             advertiser: None,
         })
     }
@@ -441,7 +441,7 @@ impl NcastApp {
                 return;
             }
         };
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         if let Some(ip) = local_ip {
             let fp = hex::encode(self.identity.fingerprint());
             let name = format!("ncast-{}", &fp[..12]);
@@ -473,7 +473,7 @@ impl NcastApp {
     }
 
     fn stop_receive(&mut self) {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         { self.advertiser = None; }
         if let Some(stop) = &self.receive.stop {
             stop.store(true, Ordering::SeqCst);
@@ -496,7 +496,7 @@ impl NcastApp {
     }
 
     fn poll_workers(&mut self, ctx: &egui::Context) {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         self.poll_discovery(ctx);
         if let Some(rx) = &self.cast.worker {
             match rx.try_recv() {
@@ -599,7 +599,7 @@ impl NcastApp {
                     .unwrap_or_else(|| "Session ended. Start listening to reconnect.".into());
             }
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         if !self.receive.listening { self.advertiser = None; }
         if let Some(frame) = self
             .receive
@@ -633,7 +633,7 @@ impl NcastApp {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn poll_discovery(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.discovery {
             match rx.try_recv() {
@@ -651,7 +651,7 @@ impl NcastApp {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn discovery_ui(&mut self, ui: &mut egui::Ui) {
         let can_discover = self.discovery.is_none() && !self.cast.busy && self.cast.session.is_none();
         if ui.add_enabled(can_discover, egui::Button::new("Discover receivers")).clicked() {
@@ -894,7 +894,7 @@ impl NcastApp {
             });
 
         ui.separator();
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         self.discovery_ui(ui);
         ui.label("Pairing token from receiver:");
         if ui.add_enabled(

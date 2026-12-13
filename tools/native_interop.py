@@ -19,8 +19,9 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("NCAST_BIN_DIR", os.path.join(ROOT, "target", "debug"))
-RECV = os.path.join(BIN, "ncast-recv")
-SEND = os.path.join(BIN, "ncast-send")
+EXE = ".exe" if os.name == "nt" else ""
+RECV = os.path.join(BIN, "ncast-recv" + EXE)
+SEND = os.path.join(BIN, "ncast-send" + EXE)
 
 
 class Proc:

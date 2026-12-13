@@ -539,8 +539,8 @@ fn build_video_bin(config: &MediaConfig, _workers: &mut CaptureWorkers) -> Resul
         ),
     };
     let description = format!(
-        "{source} ! videoconvert ! videoscale ! \
-         video/x-raw,format=I420,width={width},height={height},framerate={fps}/1 ! \
+        "{source} ! videoconvert ! videoscale add-borders=true ! videorate ! \
+         video/x-raw,format=I420,width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1 ! \
          queue max-size-buffers=8 max-size-bytes=0 max-size-time=0 leaky=downstream ! \
          {encoder} ! {payloader}"
     );
@@ -1018,7 +1018,13 @@ fn screen_source_description() -> Result<String> {
 #[cfg(target_os = "windows")]
 fn screen_source_description() -> Result<String> {
     if factory_exists("d3d11screencapturesrc") {
-        Ok("d3d11screencapturesrc show-cursor=true".into())
+        // Download GPU-backed frames explicitly when the next stage is the
+        // portable CPU videoconvert/encoder path. Zero-copy is a separate task.
+        if factory_exists("d3d11download") {
+            Ok("d3d11screencapturesrc show-cursor=true ! d3d11download ! video/x-raw".into())
+        } else {
+            Ok("d3d11screencapturesrc show-cursor=true ! video/x-raw".into())
+        }
     } else if factory_exists("gdiscreencapsrc") {
         Ok("gdiscreencapsrc cursor=true".into())
     } else {

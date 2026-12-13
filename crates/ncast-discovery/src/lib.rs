@@ -259,11 +259,12 @@ pub struct DiscoveredReceiver {
 }
 
 fn scoped_daemon(address: IpAddr) -> Result<ServiceDaemon> {
-    let interface = enumerate_interfaces()?.into_iter().find(|i| i.addr == address)
-        .ok_or_else(|| DiscoveryError::Endpoint("selected address is not local".into()))?;
+    if !enumerate_interfaces()?.iter().any(|i| i.addr == address) {
+        return Err(DiscoveryError::Endpoint("selected address is not local".into()));
+    }
     let daemon = ServiceDaemon::new().map_err(|e| DiscoveryError::Mdns(e.to_string()))?;
     if let Err(error) = daemon.disable_interface(IfKind::All)
-        .and_then(|_| daemon.enable_interface(interface.name.as_str())) {
+        .and_then(|_| daemon.enable_interface(IfKind::Addr(address))) {
         let _ = daemon.shutdown();
         return Err(DiscoveryError::Mdns(error.to_string()));
     }

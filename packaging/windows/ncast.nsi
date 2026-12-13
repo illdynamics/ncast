@@ -10,6 +10,16 @@ InstallDir "$PROGRAMFILES64\Ncast"
 InstallDirRegKey HKLM "Software\Ncast" "InstallDir"
 RequestExecutionLevel admin
 
+Function .onInit
+  SetRegView 64
+  ReadRegStr $0 HKLM "Software\Ncast" "InstallDir"
+  StrCmp $0 "" done
+  ; Preserve explicit /D= override; only apply prior path to default location.
+  StrCmp $INSTDIR "$PROGRAMFILES64\Ncast" 0 done
+  StrCpy $INSTDIR $0
+  done:
+FunctionEnd
+
 SetCompressor /SOLID lzma
 
 VIProductVersion "${VERSION}.0"
@@ -34,10 +44,13 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Ncast contributors. All rig
 !insertmacro MUI_LANGUAGE "English"
 
 Section "Install"
+  SetRegView 64
+  SetShellVarContext all
   SetOutPath "$INSTDIR"
   File "ncast-app.exe"
   File "ncast-send.exe"
   File "ncast-recv.exe"
+  File "ncast.ico"
   File /r "runtime\*"
   File "..\..\LICENSE"
 
@@ -50,15 +63,21 @@ Section "Install"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ncast" "DisplayIcon" "$\"$INSTDIR\${APP_EXE}$\""
 
   CreateDirectory "$SMPROGRAMS\Ncast"
-  CreateShortcut "$SMPROGRAMS\Ncast\Ncast.lnk" "$INSTDIR\${APP_EXE}"
+  CreateShortcut "$SMPROGRAMS\Ncast\Ncast.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\ncast.ico"
   CreateShortcut "$SMPROGRAMS\Ncast\Uninstall.lnk" "$INSTDIR\uninstall.exe"
 
-  ; Optional desktop shortcut (checked by default).
-  CreateShortcut "$DESKTOP\Ncast.lnk" "$INSTDIR\${APP_EXE}"
+SectionEnd
+
+Section "Desktop shortcut"
+  SetShellVarContext all
+  CreateShortcut "$DESKTOP\Ncast.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\ncast.ico"
 SectionEnd
 
 Section "Uninstall"
+  SetRegView 64
+  SetShellVarContext all
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\ncast.ico"
   Delete "$INSTDIR\ncast-send.exe"
   Delete "$INSTDIR\ncast-recv.exe"
   Delete "$INSTDIR\LICENSE"
