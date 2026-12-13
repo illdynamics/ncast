@@ -25,8 +25,8 @@ unauthenticated media path.
 
 | Capability | macOS ARM64 | macOS Intel | Nuxel ARM64 | Linux x86_64 | Linux ARM64 | Windows x86_64 | Android | iOS |
 |---|---|---|---|---|---|---|---|---|
-| Cast (screen) | IMPLEMENTED/INTEROP | IMPLEMENTED/BUILD | IMPLEMENTED/PHYSICAL | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED/NOT RUN | IMPLEMENTED (stub)/BLOCKED | IMPLEMENTED (stub)/BLOCKED |
-| Receive (render + audio) | IMPLEMENTED/PHYSICAL | IMPLEMENTED/BUILD | IMPLEMENTED/PHYSICAL | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED/NOT RUN | IMPLEMENTED (stub)/BLOCKED | IMPLEMENTED (stub)/BLOCKED |
+| Cast (screen) | IMPLEMENTED/INTEROP | IMPLEMENTED/BUILD | IMPLEMENTED/INTEROP (live) | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED/NOT RUN | IMPLEMENTED (stub)/BLOCKED | IMPLEMENTED (stub)/BLOCKED |
+| Receive (render + audio) | IMPLEMENTED/INTEROP (live) | IMPLEMENTED/BUILD | IMPLEMENTED/INTEROP (live) | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED/NOT RUN | IMPLEMENTED (stub)/BLOCKED | IMPLEMENTED (stub)/BLOCKED |
 | System playback capture | ScreenCaptureKit | ScreenCaptureKit | Pulse monitor | PipeWire/ALSA | PipeWire/ALSA | WASAPI loopback | AudioPlaybackCapture/BLOCKED | ReplayKit/BLOCKED |
 | Microphone (distinct) | osxaudio | osxaudio | Pulse | Pulse | Pulse | WASAPI | BLOCKED | BLOCKED |
 | VP8 / H.264 | both | both | both | both | both | both | BLOCKED | BLOCKED |
@@ -62,5 +62,8 @@ unauthenticated media path.
 
 Tracked in `docs/TWO-WAY-SCREENCAST-QUALIFICATION-v0.2.8.md`. The ScreenCaptureKit
 video backend and the integrated screen + system-audio WebRTC pipeline are
-verified; physical foreground acceptance is the remaining gate at time of
-writing.
+verified via same-host interop (real ZeroTier ICE candidate pair, real screen
+and system audio). Physical cross-device foreground acceptance over ZeroTier is
+still pending at the time of this write: v0.2.7 shipped physical two-way
+test-pattern casting (see its qualification doc); v0.2.8 targets real full
+screen + digital system audio in both directions.
