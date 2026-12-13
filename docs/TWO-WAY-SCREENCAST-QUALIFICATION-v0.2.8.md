@@ -124,3 +124,148 @@ revocation regression were preserved and reviewed.
 Earlier audio buffer counts establish decode activity, not measured audibility
 or owner audio confirmation. Earlier candidate claims are historical records
 and have not been independently requalified by this recheck.
+
+## Physical-session resume — 2026-12-13 (in progress)
+
+- Resumed the existing branch at `1ac43ddf010f337bc04717517cb3ecf0bd74fb40`;
+  fetched origin/tags without changing the branch or official version metadata.
+- Candidate `0e18ec4` adds the missing Nuxel Home web-launcher icon asset to
+  the RPM. The physical Home tile was blank even though its desktop PNG
+  existed: the device registry referenced `assets/app-icons/128/ncast-appicon.png`.
+  The package now supplies that file from the existing 128 px logo. Visual
+  verification after installation is still pending.
+- The RPM build now retains Cargo's dependency cache outside its temporary
+  build tree; installation uses the same target directory. Existing compilation
+  work was preserved when switching to the committed packaging fix.
+- Built using `bash packaging/macos/build-dmg.sh arm64`, mounted the resulting
+  DMG read-only, verified its bundle signature, backed up the prior installation,
+  installed to `/Applications/Ncast.app`, verified again and opened the GUI.
+  The version string remains 0.2.7; the source commit identifies the candidate.
+- macOS ARM64 DMG SHA-256:
+  `0e15a0ac062137b52c552ad55110ef5f1aab82249b6a45ccd6333077ca78dee6`.
+  Installed `ncast-app` SHA-256:
+  `7ab3a67ba0117ee6851429124176dedf31defc03a1ae6401ca8c36be90ca9d5e`.
+- PASS (targeted regression only): 12 security tests, consent-time revocation
+  recheck, playback-monitor/microphone selection test, native callback test,
+  shell syntax and whitespace checks. The DMG builder's bundled VP8/H.264
+  checks passed. None establishes physical screen or audible audio acceptance.
+- Nuxel preflight: ARM64 RPM/Phoc confirmed; graphical app user is non-root;
+  supported screencopy and virtual-pointer protocols are present. The active
+  PipeWire/Pulse source is a digital output monitor. Both device routes use
+  the intended overlay interfaces. Existing firewall rules already permit the
+  overlay; no firewall changes were made. SELinux was already permissive:
+  enforcing-policy qualification is not established by this session.
+- Private logs, screenshots, device addressing and owner handoff remain outside
+  Git. Physical stream, sound, duration and reconnect gates remain pending.
+
+## Physical two-way casting — completed 2026-12-13
+
+Owner-observed cross-device session between the physical MacBook Pro (Apple
+silicon) and the physical Nuxel (Galaxy S10+, native ARM64 Linux, Phoc/
+Wayland), both running the branch-derived candidate from the real installed
+GUI package. Version metadata still reads 0.2.7; commit and checksums identify
+the candidate. No merge, tag or release was performed.
+
+### Candidates deployed
+
+- Mac: branch DMG, installed `/Applications/Ncast.app`, `ncast-app` SHA-256
+  `7ab3a67ba0117ee6851429124176dedf31defc03a1ae6401ca8c36be90ca9d5e`.
+- Nuxel: ARM64 RPM `ncast-0.2.7-1.nuxel.aarch64`, rebuilt from committed
+  packaging (`734a9f8`), installed with the package manager, `rpm -V` clean.
+  Reporting `rpm -V` clean for the installed package.
+
+### Direction 1 — Nuxel -> Mac (real screen + real system audio): PASS
+
+- Nuxel sender: source `Screen capture` (wlroots `zwlr_screencopy_manager_v1`),
+  audio `System playback audio` (PipeWire sink monitor
+  `alsa_output.hw_0_1.monitor`, active Record Stream on the digital monitor,
+  not the microphone), VP8 720p30 2500 kbps.
+- Mac receiver: authenticated=true, transcript verified, media_ready,
+  `Connection Connected · ICE Completed · pipeline Playing`.
+- Selected ICE pair both ends on the ZeroTier overlay, UDP
+  (`10.11.12.88:50359/udp` <-> `10.11.12.99:48548/udp`); signaling TCP over
+  ZeroTier `10.11.12.88:47878`.
+- Status line decoded 1280x720 VP8 with monotonically rising
+  video/audio decode counters and changing-frame counters.
+- Live screen proved by interacting on Nuxel and seeing the Mac mirror change;
+  a tab change moved the Mac receive-video region and OCR of the mirrored frame
+  read the Nuxel app text.
+- Audio proved digital and audible: a 440 Hz tone played through a normal
+  Nuxel app was captured at 438 Hz / 0.35 peak in the Nuxel sink monitor (the
+  exact stream the sender reads), decoded by the Mac receiver, and heard at the
+  Mac speakers (measured from the Mac built-in microphone at ~436 Hz with the
+  expected 440 Hz energy peak during playback; output volume temporarily raised
+  for the measurement and restored).
+- Ten continuous minutes: decode counters advanced steadily (~30 fps), ICE
+  pair stable on ZeroTier UDP, receiver RSS flat. PASS.
+
+### Direction 2 — Mac -> Nuxel (real screen + real system audio): PASS
+
+- Mac sender: source `Screen capture` via ScreenCaptureKit
+  (`ScreenCaptureKit.framework` loaded in the running app;
+  `CoreMediaIO`/`AudioToolbox` present), audio `System playback audio`
+  (native system-audio monitor), VP8 720p30 2500 kbps.
+- Nuxel receiver: peer authenticated, transcript verified, media_ready,
+  `Connection Connected · ICE Completed · pipeline Playing`; decoded
+  1280x720 VP8 with rising decode/changed/audio counters.
+- Selected ICE pair both ends on the ZeroTier overlay, UDP
+  (`10.11.12.99:60837/udp` <-> `10.11.12.88:56445/udp`); signaling TCP over
+  ZeroTier `10.11.12.88:56701 -> 10.11.12.99:47878`.
+- Live screen proved by scrolling the Mac terminal: the Nuxel receive-video
+  region changed ~34% between two frames; the mirrored Mac desktop text was
+  visible in the phone OCR.
+- Audio proved digital and audible via the Nuxel sink monitor: a 440 Hz tone at
+  0.30 amplitude played by a normal Mac app was captured at 440.0 Hz with 0.304
+  peak and identical L/R (correlation 1.0) on the phone's physical sink
+  monitor, i.e. the actual system playback, not silence or a microphone.
+- Ten continuous minutes: decode counters advanced steadily (~30 fps), ICE
+  pair stable on ZeroTier UDP, Nuxel process RSS flat (no leak). PASS.
+
+### Remembered receiver / trusted reconnect — PASS
+
+- First pairing each direction used a single-use token; `Remember authenticated
+  receiver` was set.
+- After stopping and reopening the apps, both directions reconnected with **no
+  new token** using the remembered endpoint + verified fingerprint, and each
+  session still required an explicit receiver consent (fresh `Accept`).
+- Stored trust records contain only public identity/fingerprint (and a local
+  identity key), never a reusable pairing secret. Nuxel
+  `~/.ncast/remembered-receiver.json` holds only endpoint + fingerprint; Mac
+  `peers.json` is owner-only (`0600`). Verified no `secret`/single-use token
+  field is persisted.
+
+### Nuxel Home launcher icon + tap-to-open — PASS
+
+Two device-side launcher defects blocked the Home tile; both fixed in the
+package:
+
+1. Blank tile. Home resolves a native app's artwork through the bridge by
+   registry id (`org.ncast.Ncast`), reading `Icon=` from `<app-id>.desktop`.
+   The package only installed `ncast.desktop`, so the bridge icon lookup
+   returned 404 and the tile rendered a blank well. The spec now also installs
+   the same entry as `org.ncast.Ncast.desktop`; Home lists from the registry,
+   not by scanning `applications/`, so no duplicate tile appears. The bridge
+   icon endpoint then returns the 128 px logo and the tile renders it.
+2. Launch crash. The Home bridge injects `LIBGL_ALWAYS_SOFTWARE=1` for native
+   apps whose graphics profile sets no `GSK_RENDERER`. For Ncast's validated
+   kbase/panfrost profile that forced EGL onto the broken llvmpipe/dri2 path
+   and the app died with `NoGlutinConfigs` before mapping a window.
+   `ncast-launch` now unsets `LIBGL_ALWAYS_SOFTWARE` once the accelerated
+   profile is active, so a launcher launch uses the same GPU path as a direct
+   launch.
+
+After the package reinstall and a normal Home restart, the Ncast tile shows the
+real logo (matching the shipped artwork, non-blank), and tapping it launches
+`/usr/bin/ncast-app` as the `nuxel` user with `kbase screen up` (no
+`NoGlutinConfigs`). Casting from that launcher-launched app was re-verified in
+both directions as above.
+
+### Stop / cleanup / scope
+
+- Sessions stopped from both sender and receiver; listener stopped; no
+  lingering overlay connections. No remote access to captured data before
+  consent. No firewall, SELinux, compositor, kernel or DMA-BUF changes; the
+  accelerated GUI and experimental capture code were preserved.
+- Windows packaged ICE binding, Android/iOS and wider Linux parity, and
+  DMA-BUF/zero-copy remain deferred to the separate phases; this session makes
+  no claim about them.
