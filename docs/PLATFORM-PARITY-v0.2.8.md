@@ -78,6 +78,25 @@ Windows isolated runtime gate: the bundled VP8 self-test reported
 were not established. Successful mobile builds do not supply missing media
 functionality. No interactive Windows test was performed.
 
+### Fix — loopback ICE gathering on Windows
+
+Root cause: `run_loopback` pinned both engines to `127.0.0.1`, but libnice only
+emits host candidates for addresses it is given or discovers, and its Windows
+interface enumeration does not surface `127.0.0.1`. With `add-local-ip-address`
+set, automatic discovery is disabled, so gathering produced no candidates and
+the engines were reported as unable to bind ICE. The add call itself succeeded;
+the failure surfaced when ICE was requested.
+
+The fix (`crates/ncast-media/src/engine.rs`, `local_ice_binding`) normalizes any
+loopback address to `::1` on Windows and to `127.0.0.1` elsewhere, so both
+sender and receiver bind one loopback family that exists on the platform. LAN
+and ZeroTier addresses are unchanged. The workflow gate now also stages the CLI
+tools it executes into the isolated runtime directory instead of relying on
+`PATH` lookup, and keeps host `ncast-*.exe` directories off `PATH`. A local
+macOS self-test and independent-process authenticated interop pass with the
+change; the Windows gate must be re-run by package preflight. Until that run and
+an interactive Windows session succeed, Windows parity remains unverified.
+
 Physical cross-device acceptance remains pending. Earlier matrix cells marked
 INTEROP refer to historical or same-host tests and must not be interpreted as
 v0.2.8 physical acceptance. This report does not authorize release.
