@@ -380,10 +380,11 @@ fn build_pipeline(
                 "ICE requires a specific local unicast address".into(),
             ));
         }
+        let binding = local_ice_binding(address);
         let ice = webrtc.property::<gst::glib::Object>("ice-agent");
-        if !ice.emit_by_name::<bool>("add-local-ip-address", &[&address.to_string()]) {
+        if !ice.emit_by_name::<bool>("add-local-ip-address", &[&binding.to_string()]) {
             return Err(MediaError::Unsupported(format!(
-                "cannot bind ICE to {address}"
+                "cannot bind ICE to {binding}"
             )));
         }
     }
@@ -438,6 +439,29 @@ fn build_pipeline(
     }
 
     Ok((pipeline, webrtc))
+}
+
+/// Translate a caller-supplied local address into the address libnice may
+/// actually bind for host-candidate gathering.
+///
+/// libnice emits candidates for the exact addresses it is given (or discovers),
+/// so a loopback address must be spelled in the family that exists on the
+/// platform. On Windows, `127.0.0.1` is reachable once bound but the
+/// interface enumeration libnice relies on does not surface it; explicit
+/// IPv4 loopback gathering there therefore silently yields no host candidates
+/// and ICE later fails with "cannot bind ICE to 127.0.0.1". IPv6 loopback
+/// (`::1`) is present, so both media roles normalize to it for same-host
+/// qualification. On other platforms the loopback transport is IPv4.
+fn local_ice_binding(address: std::net::IpAddr) -> std::net::IpAddr {
+    if address.is_loopback() {
+        if cfg!(target_os = "windows") {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        }
+    } else {
+        address
+    }
 }
 
 /// Extract only the selected transport endpoints, never SDP or ICE credentials.
@@ -1636,6 +1660,23 @@ mod tests {
         }
         pipeline.set_state(gst::State::Null).unwrap();
         assert!(count.load(Ordering::SeqCst) > 0);
+    }
+
+    #[test]
+    fn loopback_ice_binding_matches_platform() {
+        // Both roles receive the same value, so host qualification binds the
+        // one loopback family that exists on the platform.
+        for address in ["127.0.0.1", "::1", "127.5.6.7"] {
+            let bound = local_ice_binding(address.parse().unwrap());
+            assert!(bound.is_loopback());
+            if cfg!(target_os = "windows") {
+                assert_eq!(bound, "::1".parse::<std::net::IpAddr>().unwrap());
+            } else {
+                assert_eq!(bound, "127.0.0.1".parse::<std::net::IpAddr>().unwrap());
+            }
+        }
+        let lan = "192.0.2.10".parse::<std::net::IpAddr>().unwrap();
+        assert_eq!(local_ice_binding(lan), lan);
     }
 
     #[test]

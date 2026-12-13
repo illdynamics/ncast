@@ -2,6 +2,15 @@
 
 All notable changes to Ncast are recorded here. The authoritative version lives in `./VERSION`.
 
+## Unreleased
+
+- Fix the Windows release build gate: same-host qualification bound ICE to
+  `127.0.0.1`, which libnice cannot gather a host candidate for on Windows, so
+  `ncast-recv --selftest` failed with `cannot bind ICE to 127.0.0.1`. Both media
+  roles now normalize loopback to `::1` on Windows (`local_ice_binding`), and
+  the Windows workflow gate stages the CLI tools it runs into the isolated
+  runtime directory.
+
 ## v0.2.7 (2026-12-13) — ultimate two-way Penguin casting
 
 - Native Wayland full-output capture on Nuxel/Phoc via `zwlr_screencopy_manager_v1`

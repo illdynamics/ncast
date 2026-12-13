@@ -48,6 +48,19 @@ cd packaging\windows
 The app sets `GST_PLUGIN_PATH`, `GST_PLUGIN_SCANNER` and `PATH` relative to the
 installed executable.
 
+## Local loopback ICE binding
+
+The sender/receiver self-test (`ncast-recv --selftest`) and same-host
+qualification bind ICE to the local loopback address. libnice only gathers host
+candidates for the addresses it is given or discovers, and on Windows its
+interface enumeration does not surface `127.0.0.1`; pinning IPv4 loopback
+therefore gathers nothing and ICE is reported as
+`cannot bind ICE to 127.0.0.1`. Both media roles normalize loopback to `::1` on
+Windows (`local_ice_binding`), which is present and bindable there, so same-host
+qualification completes over the IPv6 loopback transport. Non-loopback LAN and
+ZeroTier addresses are used verbatim. Same-host qualification says nothing
+about cross-device connectivity, which still needs a real Windows host.
+
 ## Capture and audio
 
 - Screen: `d3d11screencapturesrc` (Windows Graphics Capture).

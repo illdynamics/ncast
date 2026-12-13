@@ -432,15 +432,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $stage = (Resolve-Path packaging/windows/runtime).Path
+          # The gate runs against exactly the staged runtime, so never pick up
+          # host-installed executables (for example a system ncast-recv.exe).
+          $env:PATH = "$stage;" + (($env:PATH -split ';' | Where-Object {
+            $_.Trim() -and (Test-Path $_ -PathType Container) -and
+            -not (Test-Path (Join-Path $_ 'ncast-recv.exe'))
+          }) -join ';')
           Copy-Item packaging/windows/ncast-*.exe $stage
-          $sdkBin = Join-Path $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 bin
-          $env:PATH = "$stage;" + (($env:PATH -split ';' | Where-Object { $_.TrimEnd('\') -ne $sdkBin.TrimEnd('\') }) -join ';')
           $env:GST_PLUGIN_PATH_1_0 = Join-Path $stage 'lib/gstreamer-1.0'
           $env:GST_PLUGIN_PATH = $env:GST_PLUGIN_PATH_1_0
           $env:GST_PLUGIN_SYSTEM_PATH_1_0 = ''
           $env:GST_PLUGIN_SCANNER = Join-Path $stage 'gst-plugin-scanner.exe'
           $env:GST_REGISTRY = Join-Path $env:RUNNER_TEMP 'ncast-windows-qualification-registry.bin'
           Remove-Item $env:GST_REGISTRY -ErrorAction SilentlyContinue
+          foreach ($tool in @('ncast-recv.exe','ncast-send.exe')) {
+            if (-not (Test-Path (Join-Path $stage $tool))) { throw "Staged tool missing: $tool" }
+          }
           $inspect = Join-Path $stage 'gst-inspect-1.0.exe'
           foreach ($plugin in @('webrtcbin','nicesrc','dtlssrtpenc','srtpenc','vp8enc','vp8dec','opusenc','opusdec','videorate','videoconvert','videoscale','appsink','appsrc')) {
             & $inspect $plugin | Out-Null
@@ -462,6 +469,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Bundled Windows self-test failed: $codec" }
           }
           $env:NCAST_BIN_DIR = $stage
+          # A non-zero exit still prints each case's RESULT line, which carries
+          # the ICE/connection state needed to diagnose media failures.
           python tools/native_interop.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows authenticated interop failed' }
       - name: Install NSIS
