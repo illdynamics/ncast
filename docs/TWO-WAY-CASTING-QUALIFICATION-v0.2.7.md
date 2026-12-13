@@ -484,13 +484,31 @@ playback audio, owner-confirmed in both directions.
 - Revisit end-to-end DMA-BUF zero-copy if the Nuxel graphics profile enables the
   GStreamer OpenGL plugin and a hardware codec; keep the software fallback.
 
-## CI fix: `ncast-macos-audio` examples on non-macOS hosts
+## CI fix: `ncast-macos-audio` on non-macOS hosts
 
-The `rust` CI job (`cargo clippy --workspace --all-targets -- -D warnings` on
-Linux) failed after the crate was added. The crate is `#![cfg(target_os =
-"macos")]`, so on Linux no items exist; the examples wrapped their body in a
-`#[cfg(target_os = "macos")] fn main`, but under `--all-targets` the example
-crate is still type-checked on Linux, so `SystemAudioCapture` did not resolve.
-The examples now use an inner `#![cfg(target_os = "macos")]` attribute, which
-makes the whole example empty (and warning-free) on non-macOS hosts. They
-remain runnable on macOS for manual smoke tests.
+`crates/ncast-macos-audio` was `#![cfg(target_os = "macos")]`, i.e. an empty
+crate on Linux. Two problems followed under the CI job
+`cargo clippy --workspace --all-targets -- -D warnings` (Linux):
+
+1. The examples wrapped their body in `#[cfg(target_os = "macos")] fn main`,
+   but the example crate is still type-checked on Linux, so
+   `ncast_macos_audio::SystemAudioCapture` did not resolve (E0433).
+2. Adding an inner `#![cfg(target_os = "macos")]` instead removed `main`
+   entirely on Linux, which rustc rejects for a binary crate (E0601).
+
+The fix keeps one API on every host:
+
+- The crate no longer cfg's itself out. The macOS implementation (FFI +
+  ScreenCaptureKit helper, built by `build.rs` only when the *target* is macOS)
+  is `cfg(target_os = "macos")`; on other targets a `SystemAudioCapture` stub
+  exports the same `start` signature and returns `Error::Unavailable`.
+- Examples are plain `fn main` wrappers that use the stub off macOS, holding
+  the capture with `Ok(_cap)` instead of `drop(cap)` (the stub has no `Drop`
+  impl, and `clippy::drop_non_drop` is denied under `-D warnings`).
+- `build.rs` now keys off `CARGO_CFG_TARGET_OS` instead of host `cfg`, so
+  cross-target checks never try to compile the Objective-C helper.
+
+Verified with `cargo clippy -p ncast-macos-audio --all-targets -- -D warnings`
+for both the host (macOS) and `--target aarch64-unknown-linux-gnu`, plus
+`cargo clippy --workspace --all-targets`, `cargo test --workspace` and
+`tools/native_interop.py`.

@@ -7,12 +7,13 @@
 //! requested sample rate/channel layout via a C callback.
 //!
 //! Building requires macOS 13+ headers and links ScreenCaptureKit. On
-//! non-macOS targets this crate is a no-op so it can remain a workspace member.
-
-#![cfg(target_os = "macos")]
-
-use std::ffi::c_void;
-use std::ptr;
+//! non-macOS targets this crate still exports the same API, but [`start`]
+//! returns [`Error::Unavailable`] immediately. It used to be empty off macOS
+//! (`#![cfg(target_os = "macos")]`), but that made the examples impossible to
+//! build under `cargo clippy --workspace --all-targets` on Linux CI: an
+//! example whose content is cfg'd out provides no `main` entry point (E0601).
+//!
+//! [`start`]: SystemAudioCapture::start
 
 /// Errors surfaced by the native capture helper.
 #[derive(Debug, thiserror::Error)]
@@ -21,9 +22,11 @@ pub enum Error {
     Unavailable(String),
 }
 
+#[cfg(target_os = "macos")]
 type AudioCallback =
     unsafe extern "C" fn(data: *const c_void, len: usize, pts_sec: f64, userdata: *mut c_void);
 
+#[cfg(target_os = "macos")]
 extern "C" {
     /// Begin system-audio capture. `on_audio` is invoked (on an internal
     /// dispatch queue) with interleaved S16LE PCM samples. Returns NULL on
@@ -40,9 +43,17 @@ extern "C" {
     fn ncast_macos_audio_stop(handle: *mut c_void);
 }
 
+#[cfg(target_os = "macos")]
+use std::ffi::c_void;
+#[cfg(target_os = "macos")]
+use std::ptr;
+
 /// A boxed audio-receive callback.
+#[cfg(target_os = "macos")]
 type BoxedAudioFn = Box<dyn FnMut(&[u8], f64) + Send>;
 
+/// Trampoline invoked by the Objective-C helper from its dispatch queue.
+#[cfg(target_os = "macos")]
 unsafe extern "C" fn trampoline(
     data: *const c_void,
     len: usize,
@@ -52,13 +63,19 @@ unsafe extern "C" fn trampoline(
     if data.is_null() || len == 0 || userdata.is_null() {
         return;
     }
+    // SAFETY: the native helper passes back the pointer stored in `start`;
+    // it is valid until Drop, which stops the native stream first.
     let cb = unsafe { &mut *(userdata as *mut BoxedAudioFn) };
+    // SAFETY: native guarantees `data` points to `len` initialised bytes.
     let slice = unsafe { std::slice::from_raw_parts(data as *const u8, len) };
     cb(slice, pts_sec);
 }
 
 /// An active system-audio capture. Dropping (or calling [`stop`]) stops the
 /// native stream, then frees the callback closure the native side references.
+///
+/// [`stop`]: SystemAudioCapture::stop_inner
+#[cfg(target_os = "macos")]
 pub struct SystemAudioCapture {
     handle: *mut c_void,
     callback: Option<*mut BoxedAudioFn>,
@@ -68,8 +85,10 @@ pub struct SystemAudioCapture {
 // SAFETY: the native SCStream runs on its own dispatch queue; the handle is
 // only used from stop()/Drop (guarded by `stopped`), and the callback closure
 // is `Send`.
+#[cfg(target_os = "macos")]
 unsafe impl Send for SystemAudioCapture {}
 
+#[cfg(target_os = "macos")]
 impl SystemAudioCapture {
     /// Start capturing system playback audio.
     ///
@@ -125,12 +144,34 @@ impl SystemAudioCapture {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl Drop for SystemAudioCapture {
     fn drop(&mut self) {
         self.stop_inner();
     }
 }
 
+/// Non-macOS stub: the API exists so callers (and workspace `--all-targets`
+/// checks) compile everywhere, but capture is always unavailable.
+#[cfg(not(target_os = "macos"))]
+pub struct SystemAudioCapture {
+    _private: std::convert::Infallible,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl SystemAudioCapture {
+    /// Fails immediately: ScreenCaptureKit system audio is macOS-only.
+    pub fn start<F>(_sample_rate: u32, _channels: u32, _on_audio: F) -> Result<Self, Error>
+    where
+        F: FnMut(&[u8], f64) + Send + 'static,
+    {
+        Err(Error::Unavailable(
+            "ScreenCaptureKit system audio capture requires macOS".to_owned(),
+        ))
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn utf8(buf: &[u8; 256]) -> String {
     let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
     String::from_utf8_lossy(&buf[..end]).into_owned()
